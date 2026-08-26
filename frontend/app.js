@@ -33,6 +33,7 @@ const state = {
   matches: [],
   threshold: 3,
   people: 4,
+  participantName: "Host",
   filters: { genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode: "maggioranza" },
 };
 
@@ -50,11 +51,32 @@ function showScreen(id) {
 }
 
 $("#btn-open-room").addEventListener("click", () => showScreen("view-create"));
-$("#btn-join-room").addEventListener("click", () => showScreen("view-room"));
+$("#btn-join-room").addEventListener("click", () => showScreen("view-join"));
 $("#btn-back-landing").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-create-back").addEventListener("click", () => showScreen("view-landing"));
+$("#btn-join-back").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-end-session").addEventListener("click", () => showScreen("view-summary"));
 $("#btn-summary-wordmark").addEventListener("click", () => showScreen("view-landing"));
+
+// ---------------------------------------------------------------
+// Join: chi arriva da un invito lascia solo il nome, nessun account
+// ---------------------------------------------------------------
+
+const joinNameInput = $("#join-name");
+const joinSubmitBtn = $("#btn-join-submit");
+
+joinNameInput.addEventListener("input", () => {
+  joinSubmitBtn.disabled = joinNameInput.value.trim().length === 0;
+});
+
+$("#join-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = joinNameInput.value.trim();
+  if (!name) return;
+  state.participantName = name;
+  $("#stat-you").textContent = name;
+  showScreen("view-room");
+});
 
 // ---------------------------------------------------------------
 // Muro della landing: genera dorsi colorati come texture d'ambiente
@@ -136,6 +158,8 @@ function initCreateRoomForm() {
     shuffleDeck();
     state.currentIndex = 0;
 
+    state.participantName = "Host";
+    $("#stat-you").textContent = state.participantName;
     $("#shelf-rail-count").textContent = `Scaffale · ${state.deck.length} titol${state.deck.length === 1 ? "o" : "i"}`;
     $("#stat-threshold").textContent = mode === "unanimita" ? `${state.threshold} sì (tutti)` : `${state.threshold} sì`;
     $("#stat-providers").textContent = providers.length === 0 ? "tutti" : providers.join(", ");

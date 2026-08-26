@@ -346,6 +346,45 @@ a {
 }
 
 /* ============================================================
+   JOIN — chi arriva da un invito lascia solo il nome
+   ============================================================ */
+
+.join-form {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: clamp(3rem, 10vw, 6rem) clamp(1.25rem, 5vw, 2rem) 5rem;
+}
+
+.form-field-solo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-500);
+  margin-top: 1.5rem;
+}
+
+.form-field-solo input {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--cream-100);
+  background: var(--navy-800);
+  border: 1px solid rgba(241, 233, 216, 0.15);
+  border-radius: var(--radius-card);
+  padding: 0.75rem 1rem;
+}
+
+.form-field-solo input:focus-visible {
+  outline: 3px solid var(--teal-400);
+  outline-offset: 2px;
+}
+
+/* ============================================================
    CREAZIONE STANZA — il modulo di noleggio dell'host
    ============================================================ */
 

@@ -60,7 +60,32 @@
   </main>
 
   <!-- ============================================================
-       SCHERMATA 2 — Creazione stanza: i filtri dell'host
+       SCHERMATA 2 — Join: chi entra da un invito lascia solo il nome
+       ============================================================ -->
+  <main id="view-join" class="screen">
+    <header class="room-topbar">
+      <button class="wordmark-small" id="btn-join-back">CineQuorum</button>
+      <span class="room-code">stanza <strong>SERATA-7X2</strong></span>
+    </header>
+
+    <form class="join-form" id="join-form">
+      <p class="summary-eyebrow">Sei stato invitato</p>
+      <h1 class="summary-heading">Come ti chiamiamo sullo scaffale?</h1>
+      <p class="summary-lede">Solo il nome — nessuna registrazione. I tuoi sì restano privati: agli altri arriva solo il conteggio.</p>
+
+      <label class="form-field-solo" for="join-name">
+        Il tuo nome
+        <input type="text" id="join-name" name="join-name" placeholder="Es. Giulia" autocomplete="off" maxlength="24" required />
+      </label>
+
+      <div class="create-room-actions">
+        <button type="submit" class="btn btn-primary" id="btn-join-submit" disabled>Entra nella stanza</button>
+      </div>
+    </form>
+  </main>
+
+  <!-- ============================================================
+       SCHERMATA 3 — Creazione stanza: i filtri dell'host
        ============================================================ -->
   <main id="view-create" class="screen">
     <header class="room-topbar">
@@ -115,7 +140,7 @@
   </main>
 
   <!-- ============================================================
-       SCHERMATA 3 — Stanza / scaffale verticale + custodia estratta
+       SCHERMATA 4 — Stanza / scaffale verticale + custodia estratta
        ============================================================ -->
   <main id="view-room" class="screen">
     <header class="room-topbar">
@@ -140,6 +165,7 @@
       <aside class="side-panel">
         <div class="panel-block">
           <h4>Scontrino della stanza</h4>
+          <div class="receipt-line"><span>Tu</span><strong id="stat-you">Host</strong></div>
           <div class="receipt-line"><span>In sala</span><strong id="stat-people">4 persone</strong></div>
           <div class="receipt-line"><span>Soglia match</span><strong id="stat-threshold">3 sì</strong></div>
           <div class="receipt-line"><span>Rimasti sullo scaffale</span><strong id="stat-remaining">10</strong></div>
@@ -167,7 +193,7 @@
   </main>
 
   <!-- ============================================================
-       SCHERMATA 4 — Riepilogo di fine sessione
+       SCHERMATA 5 — Riepilogo di fine sessione
        ============================================================ -->
   <main id="view-summary" class="screen">
     <header class="room-topbar">
