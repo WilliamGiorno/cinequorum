@@ -1,0 +1,48 @@
+# Setup — cosa manca per andare oltre il prototipo
+
+Questo repo contiene due cose di natura diversa:
+
+- **`frontend/`** — un prototipo statico, funziona aprendo `frontend/index.html` in un browser, nessun setup richiesto. Tutto lo stato è client-side e finto (vedi il commento in cima a `app.js`).
+- **`firebase.json`, `firestore.rules`, `functions/`** — lo scaffolding dell'infrastruttura reale descritta in `README.md` §6, scritto ma **mai eseguito**: in questo ambiente non ci sono credenziali di un progetto Firebase né una chiave API TMDB, quindi il codice non è mai stato testato contro un backend vero.
+
+Per attivarlo davvero servono due cose che solo tu puoi fare (richiedono il tuo account):
+
+## 1. Un progetto Firebase
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase projects:create cinequorum-<qualcosa-di-unico>   # o usane uno esistente
+cp .firebaserc.example .firebaserc
+# modifica .firebaserc con l'id del progetto appena creato
+firebase deploy --only firestore:rules
+```
+
+Nella console Firebase, attiva:
+- **Authentication → Sign-in method → Anonimo**
+- **Firestore Database** (modalità produzione, le regole sono già in `firestore.rules`)
+
+## 2. Una chiave API TMDB
+
+Gratuita, si richiede su [themoviedb.org](https://www.themoviedb.org/settings/api) (serve un account TMDB). Una volta ottenuta:
+
+```bash
+firebase functions:secrets:set TMDB_API_KEY
+# incolla la chiave quando richiesto
+```
+
+`functions/index.js` la legge tramite `defineSecret`, non va mai messa in chiaro nel repo o nel client — coerente con README §5 ("Entrambe le chiavi API vanno tenute lato server").
+
+## 3. Deploy e verifica
+
+```bash
+cd functions && npm install && cd ..
+firebase emulators:start   # per testare in locale prima del deploy vero
+firebase deploy
+```
+
+Testa in ordine: `createRoom` (crea una stanza e verifica che `moviesCache` si popoli), poi uno swipe scritto a mano su `rooms/{roomId}/swipes/{uid}_{movieId}` per vedere `calcolaMatch` scattare quando la soglia è raggiunta.
+
+## Cosa resta da collegare dopo
+
+Il frontend in `frontend/app.js` oggi non chiama nessuna di queste funzioni — genera tutto localmente con `MOVIES` mock. Collegarlo è il lavoro tracciato nelle issue #5, #6, #8, #9: sostituire `state.deck`/`state.matches` con i dati reali letti da Firestore via SDK client, e le chiamate dirette a `decide()` con scritture su `rooms/{roomId}/swipes/...`.
