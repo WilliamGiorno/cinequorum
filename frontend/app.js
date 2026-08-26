@@ -1,25 +1,25 @@
 // CineQuorum — prototipo di design, stato interamente client-side (nessun backend collegato)
 
 const MOVIES = [
-  { title: "Kill Bill Vol. 1", genre: "Azione", tag: "azione", year: 2003, runtime: "111 min",
+  { key: "kill-bill-1", title: "Kill Bill Vol. 1", genre: "Azione", tag: "azione", year: 2003, runtime: "111 min",
     synopsis: "Un'assassina esce dal coma con un'unica idea in testa: la lista di chi l'ha tradita." },
-  { title: "Il Grande Lebowski", genre: "Commedia", tag: "commedia", year: 1998, runtime: "117 min",
+  { key: "grande-lebowski", title: "Il Grande Lebowski", genre: "Commedia", tag: "commedia", year: 1998, runtime: "117 min",
     synopsis: "Un tappeto rovinato trascina Drugo in un caso di rapimento che non voleva risolvere." },
-  { title: "Alien", genre: "Fantascienza", tag: "scifi", year: 1979, runtime: "117 min",
+  { key: "alien", title: "Alien", genre: "Fantascienza", tag: "scifi", year: 1979, runtime: "117 min",
     synopsis: "L'equipaggio della Nostromo risponde a un segnale che avrebbe fatto meglio a ignorare." },
-  { title: "Whiplash", genre: "Drammatico", tag: "drammatico", year: 2014, runtime: "106 min",
+  { key: "whiplash", title: "Whiplash", genre: "Drammatico", tag: "drammatico", year: 2014, runtime: "106 min",
     synopsis: "Un batterista e un insegnante spietato, in una stanza sola, fino a chi cede per primo." },
-  { title: "Amélie", genre: "Commedia", tag: "commedia", year: 2001, runtime: "122 min",
+  { key: "amelie", title: "Amélie", genre: "Commedia", tag: "commedia", year: 2001, runtime: "122 min",
     synopsis: "Una cameriera di Montmartre decide di sistemare la vita di chi le sta intorno, di nascosto." },
-  { title: "Mad Max: Fury Road", genre: "Azione", tag: "azione", year: 2015, runtime: "120 min",
+  { key: "mad-max-fury-road", title: "Mad Max: Fury Road", genre: "Azione", tag: "azione", year: 2015, runtime: "120 min",
     synopsis: "Un inseguimento lungo un intero film, nel deserto, senza mai davvero rallentare." },
-  { title: "Coco", genre: "Animazione", tag: "animazione", year: 2017, runtime: "105 min",
+  { key: "coco", title: "Coco", genre: "Animazione", tag: "animazione", year: 2017, runtime: "105 min",
     synopsis: "Un ragazzino attraversa il regno dei morti per capire perché la sua famiglia odia la musica." },
-  { title: "Parasite", genre: "Drammatico", tag: "drammatico", year: 2019, runtime: "132 min",
+  { key: "parasite", title: "Parasite", genre: "Drammatico", tag: "drammatico", year: 2019, runtime: "132 min",
     synopsis: "Due famiglie, una casa sola, e un piano che funziona fin troppo bene." },
-  { title: "Scott Pilgrim", genre: "Commedia", tag: "commedia", year: 2010, runtime: "112 min",
+  { key: "scott-pilgrim", title: "Scott Pilgrim", genre: "Commedia", tag: "commedia", year: 2010, runtime: "112 min",
     synopsis: "Per uscire con lei deve battere i suoi sette ex. Livello dopo livello." },
-  { title: "Arrival", genre: "Fantascienza", tag: "scifi", year: 2016, runtime: "116 min",
+  { key: "arrival", title: "Arrival", genre: "Fantascienza", tag: "scifi", year: 2016, runtime: "116 min",
     synopsis: "Una linguista prova a parlare con chi è arrivato senza dire perché." },
 ];
 
@@ -40,6 +40,7 @@ const state = {
   people: 4,
   participantName: "Host",
   filters: { genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode: "maggioranza" },
+  sessionId: null,
 };
 
 // ---------------------------------------------------------------
@@ -53,6 +54,7 @@ function showScreen(id) {
   $$(".screen").forEach((el) => el.classList.toggle("is-active", el.id === id));
   window.scrollTo({ top: 0 });
   if (id === "view-summary") renderSummary();
+  if (id === "view-history") renderHistory();
 }
 
 $("#btn-open-room").addEventListener("click", () => showScreen("view-create"));
@@ -62,6 +64,10 @@ $("#btn-create-back").addEventListener("click", () => showScreen("view-landing")
 $("#btn-join-back").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-end-session").addEventListener("click", () => showScreen("view-summary"));
 $("#btn-summary-wordmark").addEventListener("click", () => showScreen("view-landing"));
+$("#btn-open-history").addEventListener("click", () => showScreen("view-history"));
+$("#btn-history-wordmark").addEventListener("click", () => showScreen("view-landing"));
+$("#btn-history-back").addEventListener("click", () => showScreen("view-landing"));
+$("#btn-summary-to-history").addEventListener("click", () => showScreen("view-history"));
 
 // ---------------------------------------------------------------
 // Join: chi arriva da un invito lascia solo il nome, nessun account
@@ -123,18 +129,25 @@ function getEffectiveGenres() {
   return $$('input[name="genre"]:checked').map((el) => el.value);
 }
 
+function filterCatalog(genres, yearFrom, yearTo) {
+  const excluded = alreadyMatchedKeys();
+  return MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo && !excluded.has(m.key));
+}
+
 function matchingCount() {
   const genres = getEffectiveGenres();
   const yearFrom = Number($("#year-from").value);
   const yearTo = Number($("#year-to").value);
-  return MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo).length;
+  return filterCatalog(genres, yearFrom, yearTo).length;
 }
 
 function updateCreateRoomCount() {
   const count = matchingCount();
+  const excludedCount = alreadyMatchedKeys().size;
   const note = $("#create-room-count");
   const submitBtn = $('#create-room-form button[type="submit"]');
-  note.textContent = count === 0 ? "Nessun titolo corrisponde a questi filtri — allargate la ricerca." : `${count} titol${count === 1 ? "o" : "i"} sullo scaffale con questi filtri.`;
+  const excludedNote = excludedCount > 0 ? ` (${excludedCount} già vist${excludedCount === 1 ? "o" : "i"} insieme, esclus${excludedCount === 1 ? "o" : "i"})` : "";
+  note.textContent = count === 0 ? "Nessun titolo corrisponde a questi filtri — allargate la ricerca." : `${count} titol${count === 1 ? "o" : "i"} sullo scaffale con questi filtri${excludedNote}.`;
   note.classList.toggle("is-warning", count === 0);
   submitBtn.disabled = count === 0;
 }
@@ -186,7 +199,8 @@ function initCreateRoomForm() {
     state.filters = { genres, providers, yearFrom, yearTo, mode, mood: moodPicked };
     state.threshold = mode === "unanimita" ? state.people : Math.ceil((state.people + 1) / 2);
     state.matches = [];
-    state.deck = MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo).map((m, i) => ({ ...m, id: i, status: "pending" }));
+    state.sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    state.deck = filterCatalog(genres, yearFrom, yearTo).map((m, i) => ({ ...m, id: i, status: "pending" }));
     shuffleDeck();
     state.currentIndex = 0;
 
@@ -327,6 +341,7 @@ function registerMatch(movie) {
   movie.voteCount = state.threshold + Math.floor(Math.random() * (state.people - state.threshold + 1));
   state.matches.unshift(movie);
   renderMatches();
+  saveHistorySession();
   celebrateMatch(movie);
 }
 
@@ -457,6 +472,86 @@ $("#btn-copy-invite").addEventListener("click", async () => {
     inviteInput.select();
   }
 });
+
+// ---------------------------------------------------------------
+// Cronologia del gruppo — persistita in localStorage, per questo
+// browser. In assenza di un backend è lo stand-in più onesto per
+// "storico del gruppo ricorrente" (README §3/§4): niente account,
+// quindi niente identità di gruppo reale da collegare finché non
+// arriva Firestore (vedi #1/#12 su GitHub).
+// ---------------------------------------------------------------
+
+const HISTORY_KEY = "cinequorum_history_v1";
+
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistorySession() {
+  if (state.matches.length === 0 || !state.sessionId) return;
+  try {
+    const history = loadHistory();
+    const existing = history.find((s) => s.id === state.sessionId);
+    const record = {
+      id: state.sessionId,
+      date: existing?.date ?? new Date().toISOString(),
+      matches: state.matches.map((m) => ({ key: m.key, title: m.title, genre: m.genre, tag: m.tag, voteCount: m.voteCount })),
+    };
+    if (existing) {
+      Object.assign(existing, record);
+    } else {
+      history.unshift(record);
+    }
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  } catch {
+    // storage pieno o non disponibile (es. navigazione privata): la cronologia
+    // resta solo in memoria per questa sessione, il resto dell'app funziona uguale
+  }
+}
+
+function alreadyMatchedKeys() {
+  return new Set(loadHistory().flatMap((s) => s.matches.map((m) => m.key)));
+}
+
+function renderHistory() {
+  const history = loadHistory();
+  const statsEl = $("#history-stats");
+  const listEl = $("#history-list");
+
+  const allMatches = history.flatMap((s) => s.matches);
+  const genreCounts = {};
+  allMatches.forEach((m) => {
+    genreCounts[m.genre] = (genreCounts[m.genre] || 0) + 1;
+  });
+  const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
+
+  statsEl.innerHTML = `
+    <div class="history-stat-card"><span class="value">${history.length}</span><span class="label">Serate registrate</span></div>
+    <div class="history-stat-card"><span class="value">${allMatches.length}</span><span class="label">Film matchati in totale</span></div>
+    <div class="history-stat-card"><span class="value">${topGenre ? topGenre[0] : "—"}</span><span class="label">Genere più matchato</span></div>
+  `;
+
+  if (history.length === 0) {
+    listEl.innerHTML = `<li class="summary-empty"><p>Nessuna serata ancora registrata su questo browser — apri una stanza e trova un match per iniziare la cronologia.</p></li>`;
+    return;
+  }
+
+  listEl.innerHTML = history
+    .map((s) => {
+      const date = new Date(s.date).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
+      return `
+        <li class="history-session">
+          <p class="history-session-date">${date}</p>
+          <p class="history-session-titles">${s.matches.map((m) => m.title).join(" · ")}</p>
+        </li>`;
+    })
+    .join("");
+}
 
 // ---------------------------------------------------------------
 // Riepilogo di fine sessione — i match ordinati per popolarità,

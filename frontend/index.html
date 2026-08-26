@@ -20,7 +20,10 @@
   <main id="view-landing" class="screen is-active">
     <nav class="landing-nav">
       <span class="wordmark">CineQuorum</span>
-      <span class="tracking-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+      <div class="landing-nav-right">
+        <button class="landing-nav-link" id="btn-open-history">Cronologia del gruppo</button>
+        <span class="tracking-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+      </div>
     </nav>
 
     <div class="shelf-wall" id="shelf-wall" aria-hidden="true"></div>
@@ -213,9 +216,35 @@
 
       <ul class="summary-list" id="summary-list"></ul>
 
-      <button class="btn btn-ghost summary-back" id="btn-back-to-room">← Torna allo scaffale</button>
+      <div class="summary-actions">
+        <button class="btn btn-ghost summary-back" id="btn-back-to-room">← Torna allo scaffale</button>
+        <button class="btn btn-ghost" id="btn-summary-to-history">Cronologia del gruppo →</button>
+      </div>
 
       <p class="tmdb-attribution">Schede film e disponibilità streaming da TMDB. Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB.</p>
+    </section>
+  </main>
+
+  <!-- ============================================================
+       SCHERMATA 6 — Cronologia del gruppo e statistiche
+       ============================================================ -->
+  <main id="view-history" class="screen">
+    <header class="room-topbar">
+      <button class="wordmark-small" id="btn-history-wordmark">CineQuorum</button>
+      <span class="room-code">cronologia del gruppo</span>
+    </header>
+
+    <section class="summary">
+      <p class="summary-eyebrow">Serate passate</p>
+      <h1 class="summary-heading">Cosa avete già guardato.</h1>
+      <p class="summary-lede">Salvata in questo browser — i titoli già matchati insieme non tornano più sullo scaffale.</p>
+
+      <div class="history-stats" id="history-stats"></div>
+
+      <h2 class="history-subheading">Sessioni</h2>
+      <ul class="history-list" id="history-list"></ul>
+
+      <button class="btn btn-ghost summary-back" id="btn-history-back">← Torna alla home</button>
     </section>
   </main>
 
