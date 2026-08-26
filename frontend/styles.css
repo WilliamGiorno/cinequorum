@@ -417,6 +417,39 @@ a {
   letter-spacing: normal;
 }
 
+.filter-mode-switch {
+  display: inline-flex;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  background: var(--navy-900);
+  border: 1px solid rgba(241, 233, 216, 0.1);
+  border-radius: 999px;
+  padding: 0.25rem;
+}
+
+.filter-mode-btn {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  background: none;
+  border: none;
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+}
+
+.filter-mode-btn.is-active {
+  background: var(--teal-400);
+  color: var(--ink-900);
+  font-weight: 700;
+}
+
+.chip-group[hidden] {
+  display: none;
+}
+
 .chip-group {
   display: flex;
   flex-wrap: wrap;
@@ -685,6 +718,16 @@ a {
   pointer-events: none;
 }
 
+.tape-spine.is-vetoed {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.tape-spine.is-vetoed .tape-title {
+  text-decoration: line-through;
+  text-decoration-color: var(--rewind-500);
+}
+
 .tape-spine.is-matched {
   opacity: 1;
   filter: none;
@@ -863,6 +906,25 @@ a {
   text-transform: uppercase;
   color: var(--cream-200);
   opacity: 0.55;
+}
+
+.stage-veto {
+  display: block;
+  margin: 0.75rem auto 0;
+  background: none;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--cream-200);
+  opacity: 0.4;
+  cursor: pointer;
+  padding: 0.3rem;
+}
+
+.stage-veto:hover {
+  opacity: 0.85;
+  color: var(--rewind-500);
 }
 
 /* stato: mazzo esaurito */

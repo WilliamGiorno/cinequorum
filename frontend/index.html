@@ -99,8 +99,13 @@
       <p class="summary-lede">Il mazzo si genera una volta sola con questi filtri — stesso ordine per tutti, anche per chi entra dopo.</p>
 
       <fieldset class="form-field">
-        <legend>Generi <span class="form-field-hint">— nessuno selezionato vale "tutti"</span></legend>
+        <legend>Cosa vi va di vedere <span class="form-field-hint">— per genere o per mood</span></legend>
+        <div class="filter-mode-switch" role="tablist" aria-label="Modalità filtro">
+          <button type="button" class="filter-mode-btn is-active" data-mode="genre" id="btn-mode-genre" role="tab" aria-selected="true">Per genere</button>
+          <button type="button" class="filter-mode-btn" data-mode="mood" id="btn-mode-mood" role="tab" aria-selected="false">Per mood</button>
+        </div>
         <div class="chip-group" id="genre-chips" role="group" aria-label="Generi"></div>
+        <div class="chip-group" id="mood-chips" role="radiogroup" aria-label="Mood" hidden></div>
       </fieldset>
 
       <fieldset class="form-field">

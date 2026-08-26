@@ -26,6 +26,11 @@ const MOVIES = [
 const GENRES = ["azione", "commedia", "scifi", "drammatico", "animazione"];
 const GENRE_LABELS = { azione: "Azione", commedia: "Commedia", scifi: "Fantascienza", drammatico: "Drammatico", animazione: "Animazione" };
 const PROVIDERS = ["Netflix", "Prime Video", "Disney+", "NOW"];
+const MOODS = [
+  { value: "leggero", label: "Leggero", genres: ["commedia", "animazione"] },
+  { value: "intenso", label: "Intenso", genres: ["azione", "scifi"] },
+  { value: "piangere", label: "Da piangere", genres: ["drammatico"] },
+];
 
 const state = {
   deck: MOVIES.map((m, i) => ({ ...m, id: i, status: "pending" })), // pending | passed | rented
@@ -101,15 +106,25 @@ function buildShelfWall() {
 // Creazione stanza: i filtri dell'host generano il mazzo
 // ---------------------------------------------------------------
 
-function buildChip(container, value, label, name) {
+function buildChip(container, value, label, name, type = "checkbox") {
   const chipLabel = document.createElement("label");
   chipLabel.className = "chip";
-  chipLabel.innerHTML = `<input type="checkbox" name="${name}" value="${value}" /><span>${label}</span>`;
+  chipLabel.innerHTML = `<input type="${type}" name="${name}" value="${value}" /><span>${label}</span>`;
   container.appendChild(chipLabel);
 }
 
+let filterMode = "genre"; // "genre" | "mood" — quale fieldset guida la selezione dei generi
+
+function getEffectiveGenres() {
+  if (filterMode === "mood") {
+    const picked = $('input[name="mood"]:checked');
+    return picked ? MOODS.find((m) => m.value === picked.value).genres : [];
+  }
+  return $$('input[name="genre"]:checked').map((el) => el.value);
+}
+
 function matchingCount() {
-  const genres = $$('input[name="genre"]:checked').map((el) => el.value);
+  const genres = getEffectiveGenres();
   const yearFrom = Number($("#year-from").value);
   const yearTo = Number($("#year-to").value);
   return MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo).length;
@@ -126,9 +141,25 @@ function updateCreateRoomCount() {
 
 function initCreateRoomForm() {
   const genreChips = $("#genre-chips");
+  const moodChips = $("#mood-chips");
   const providerChips = $("#provider-chips");
   GENRES.forEach((g) => buildChip(genreChips, g, GENRE_LABELS[g], "genre"));
+  MOODS.forEach((m) => buildChip(moodChips, m.value, m.label, "mood", "radio"));
   PROVIDERS.forEach((p) => buildChip(providerChips, p, p, "provider"));
+
+  $("#btn-mode-genre").addEventListener("click", () => setFilterMode("genre"));
+  $("#btn-mode-mood").addEventListener("click", () => setFilterMode("mood"));
+
+  function setFilterMode(mode) {
+    filterMode = mode;
+    genreChips.hidden = mode !== "genre";
+    moodChips.hidden = mode !== "mood";
+    $("#btn-mode-genre").classList.toggle("is-active", mode === "genre");
+    $("#btn-mode-genre").setAttribute("aria-selected", String(mode === "genre"));
+    $("#btn-mode-mood").classList.toggle("is-active", mode === "mood");
+    $("#btn-mode-mood").setAttribute("aria-selected", String(mode === "mood"));
+    updateCreateRoomCount();
+  }
 
   const years = [];
   for (let y = 1970; y <= 2025; y += 5) years.push(y);
@@ -145,13 +176,14 @@ function initCreateRoomForm() {
     e.preventDefault();
     if (matchingCount() === 0) return;
 
-    const genres = $$('input[name="genre"]:checked').map((el) => el.value);
+    const genres = getEffectiveGenres();
     const providers = $$('input[name="provider"]:checked').map((el) => el.value);
     const yearFrom = Number(fromSelect.value);
     const yearTo = Number(toSelect.value);
     const mode = $('input[name="match-mode"]:checked').value;
+    const moodPicked = filterMode === "mood" ? $('input[name="mood"]:checked')?.value ?? null : null;
 
-    state.filters = { genres, providers, yearFrom, yearTo, mode };
+    state.filters = { genres, providers, yearFrom, yearTo, mode, mood: moodPicked };
     state.threshold = mode === "unanimita" ? state.people : Math.ceil((state.people + 1) / 2);
     state.matches = [];
     state.deck = MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo).map((m, i) => ({ ...m, id: i, status: "pending" }));
@@ -187,9 +219,11 @@ function renderTapeList() {
     btn.dataset.id = movie.id;
     if (movie.id === state.deck[state.currentIndex]?.id) btn.classList.add("is-selected");
     if (movie.status !== "pending") btn.classList.add("is-gone");
+    if (movie.status === "vetoed") btn.classList.add("is-vetoed");
     if (state.matches.some((m) => m.id === movie.id)) btn.classList.add("is-matched");
-    btn.setAttribute("aria-label", `${movie.title}, ${movie.status === "pending" ? "disponibile" : movie.status === "rented" ? "hai detto sì" : "hai detto no"}`);
-    btn.innerHTML = `<span class="tape-title">${movie.title}</span>`;
+    const statusLabel = { pending: "disponibile", rented: "hai detto sì", passed: "hai detto no", vetoed: "vietato per stasera" }[movie.status];
+    btn.setAttribute("aria-label", `${movie.title}, ${statusLabel}`);
+    btn.innerHTML = `<span class="tape-title">${movie.status === "vetoed" ? "🚫 " : ""}${movie.title}</span>`;
     btn.addEventListener("click", () => selectMovie(movie.id));
     li.appendChild(btn);
     list.appendChild(li);
@@ -258,10 +292,12 @@ function renderStage() {
       <button class="stage-btn stage-btn-rent" id="btn-rent">▷ Noleggia</button>
     </div>
     <p class="stage-hint">i tuoi sì sono privati — si vede solo il match aggregato</p>
+    <button class="stage-veto" id="btn-veto" title="Lo toglie dallo scaffale per tutti, per questa sessione">🚫 Vieta questo titolo per stasera</button>
   `;
 
   $("#btn-pass").addEventListener("click", () => decide("passed"));
   $("#btn-rent").addEventListener("click", () => decide("rented"));
+  $("#btn-veto").addEventListener("click", vetoCurrent);
 }
 
 function decide(status) {
@@ -273,6 +309,15 @@ function decide(status) {
     registerMatch(m);
   }
 
+  updateStats();
+  renderTapeList();
+  renderStage();
+}
+
+function vetoCurrent() {
+  const m = currentMovie();
+  if (!m) return;
+  m.status = "vetoed";
   updateStats();
   renderTapeList();
   renderStage();
@@ -314,9 +359,10 @@ function shuffleDeck() {
 }
 
 function openNewDeck() {
+  // i match restano validi e i titoli vietati restano fuori — solo i "pass" tornano in gioco
   const matchedIds = new Set(state.matches.map((m) => m.id));
-  const resettable = state.deck.filter((m) => !matchedIds.has(m.id));
-  const toReset = resettable.length > 0 ? resettable : state.deck;
+  const resettable = state.deck.filter((m) => !matchedIds.has(m.id) && m.status !== "vetoed");
+  const toReset = resettable.length > 0 ? resettable : state.deck.filter((m) => m.status !== "vetoed");
   toReset.forEach((m) => (m.status = "pending"));
 
   shuffleDeck();
