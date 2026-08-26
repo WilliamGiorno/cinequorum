@@ -369,6 +369,12 @@ a {
   padding: 0;
 }
 
+.room-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+}
+
 .room-code {
   font-size: 0.75rem;
   letter-spacing: 0.08em;
@@ -377,6 +383,25 @@ a {
 
 .room-code strong {
   color: var(--teal-400);
+}
+
+.btn-end-session {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cream-100);
+  background: transparent;
+  border: 1px solid rgba(241, 233, 216, 0.25);
+  border-radius: 4px;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.btn-end-session:hover {
+  border-color: var(--gold-500);
+  color: var(--gold-500);
 }
 
 .room-layout {
@@ -655,6 +680,14 @@ a {
   margin: 0;
 }
 
+.stage-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
 /* --- pannello banco (destra): stato stanza --- */
 
 .side-panel {
@@ -736,8 +769,11 @@ a {
   border-radius: 4px;
   color: var(--cream-100);
   font-family: var(--font-mono);
-  font-size: 0.78rem;
-  padding: 0.55rem 0.7rem;
+  font-size: 0.72rem;
+  padding: 0.55rem 0.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .invite-box button {
@@ -939,6 +975,125 @@ a {
 }
 
 /* ============================================================
+   RIEPILOGO — fine sessione, match ordinati per popolarità
+   ============================================================ */
+
+.summary {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 5vw, 2rem) 5rem;
+}
+
+.summary-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--teal-400);
+  margin: 0 0 0.75rem;
+}
+
+.summary-heading {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.4rem, 6vw, 3.4rem);
+  line-height: 0.95;
+  color: var(--cream-100);
+  margin: 0 0 0.9rem;
+}
+
+.summary-lede {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--cream-200);
+  max-width: 30rem;
+  margin: 0 0 2.5rem;
+}
+
+.summary-list {
+  list-style: none;
+  margin: 0 0 2.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.summary-item {
+  --case-color: var(--teal-400);
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  background: var(--navy-800);
+  border: 1px solid rgba(241, 233, 216, 0.08);
+  border-radius: var(--radius-card);
+  padding: 0.9rem 1.1rem;
+}
+
+.summary-rank {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--gold-500);
+}
+
+.summary-item-art {
+  width: 34px;
+  height: 46px;
+  border-radius: 3px;
+  background: linear-gradient(160deg, var(--case-color), color-mix(in srgb, var(--case-color) 40%, var(--navy-950)));
+  flex-shrink: 0;
+}
+
+.summary-item-body h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+  margin: 0.15rem 0 0;
+  color: var(--cream-100);
+}
+
+.summary-item-genre {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--case-color) 70%, var(--cream-100));
+}
+
+.summary-item-votes {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--cream-200);
+  opacity: 0.7;
+  margin-top: 0.2rem;
+}
+
+.summary-item-link {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  opacity: 0.45;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.summary-empty {
+  list-style: none;
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--cream-200);
+}
+
+.summary-empty p {
+  margin: 0 0 1.25rem;
+}
+
+/* ============================================================
    Responsive
    ============================================================ */
 
@@ -998,5 +1153,15 @@ a {
 
   .hero h1 {
     font-size: clamp(2.6rem, 12vw, 4rem);
+  }
+
+  .summary-item {
+    grid-template-columns: auto auto 1fr;
+  }
+
+  .summary-item-link {
+    grid-column: 1 / -1;
+    justify-self: start;
+    opacity: 0.6;
   }
 }

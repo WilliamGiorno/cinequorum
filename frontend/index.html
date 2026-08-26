@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CineQuorum — scegliete il film insieme</title>
   <meta name="description" content="Crea una stanza, invita gli amici, swipate sugli stessi film. Quando siete abbastanza d'accordo, scatta il match." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2310152b'/%3E%3Crect x='5' y='9' width='22' height='14' rx='1.5' fill='%23f5b324'/%3E%3Cpath d='M5 9l4-4h4l-4 4zM14 9l4-4h4l-4 4zM23 9l4-4h2v4z' fill='%2310152b'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
@@ -64,7 +65,10 @@
   <main id="view-room" class="screen">
     <header class="room-topbar">
       <button class="wordmark-small" id="btn-back-landing">CineQuorum</button>
-      <span class="room-code">stanza <strong id="room-code-value">SERATA-7X2</strong></span>
+      <div class="room-topbar-right">
+        <span class="room-code">stanza <strong id="room-code-value">SERATA-7X2</strong></span>
+        <button class="btn-end-session" id="btn-end-session">Fine sessione →</button>
+      </div>
     </header>
 
     <div class="room-layout">
@@ -102,6 +106,26 @@
         </div>
       </aside>
     </div>
+  </main>
+
+  <!-- ============================================================
+       SCHERMATA 3 — Riepilogo di fine sessione
+       ============================================================ -->
+  <main id="view-summary" class="screen">
+    <header class="room-topbar">
+      <button class="wordmark-small" id="btn-summary-wordmark">CineQuorum</button>
+      <span class="room-code">stanza <strong>SERATA-7X2</strong> · sessione chiusa</span>
+    </header>
+
+    <section class="summary">
+      <p class="summary-eyebrow">Riepilogo della serata</p>
+      <h1 class="summary-heading">Ecco cosa avete deciso.</h1>
+      <p class="summary-lede">Ordinati per quanti sì hanno raccolto — il primo è il più gettonato del gruppo.</p>
+
+      <ul class="summary-list" id="summary-list"></ul>
+
+      <button class="btn btn-ghost summary-back" id="btn-back-to-room">← Torna allo scaffale</button>
+    </section>
   </main>
 
   <!-- il momento del match: unico picco "festa" della pagina, tutto il resto resta quieto -->

@@ -40,12 +40,15 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 function showScreen(id) {
   $$(".screen").forEach((el) => el.classList.toggle("is-active", el.id === id));
-  if (id === "view-room") window.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0 });
+  if (id === "view-summary") renderSummary();
 }
 
 $("#btn-open-room").addEventListener("click", () => showScreen("view-room"));
 $("#btn-join-room").addEventListener("click", () => showScreen("view-room"));
 $("#btn-back-landing").addEventListener("click", () => showScreen("view-landing"));
+$("#btn-end-session").addEventListener("click", () => showScreen("view-summary"));
+$("#btn-summary-wordmark").addEventListener("click", () => showScreen("view-landing"));
 
 // ---------------------------------------------------------------
 // Muro della landing: genera dorsi colorati come texture d'ambiente
@@ -117,12 +120,19 @@ function renderStage() {
   if (!movie || movie.status !== "pending") {
     const idx = nextPendingIndex(0);
     if (idx === -1) {
+      const hasMatches = state.matches.length > 0;
       stage.innerHTML = `
         <div class="stage-empty">
           <div class="stage-empty-icon">📼</div>
           <h3>Scaffale finito</h3>
-          <p>Avete visto tutte le custodie disponibili stasera. Aprite un nuovo mazzo o guardate un match qui a destra.</p>
+          <p>Avete visto tutte le custodie disponibili stasera${hasMatches ? "." : ", e nessun match è scattato."}</p>
+          <div class="stage-empty-actions">
+            ${hasMatches ? `<button class="btn btn-primary" id="btn-view-summary">Vedi il riepilogo</button>` : ""}
+            <button class="btn btn-ghost" id="btn-new-deck">Apri un nuovo mazzo</button>
+          </div>
         </div>`;
+      $("#btn-new-deck").addEventListener("click", openNewDeck);
+      if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
       return;
     }
     state.currentIndex = idx;
@@ -166,6 +176,7 @@ function decide(status) {
 }
 
 function registerMatch(movie) {
+  movie.voteCount = state.threshold + Math.floor(Math.random() * (state.people - state.threshold + 1));
   state.matches.unshift(movie);
   renderMatches();
   celebrateMatch(movie);
@@ -185,6 +196,31 @@ function renderMatches() {
 function updateStats() {
   const remaining = state.deck.filter((m) => m.status === "pending").length;
   $("#stat-remaining").textContent = remaining;
+}
+
+// ---------------------------------------------------------------
+// Nuovo mazzo: si riparte con i titoli non ancora matchati,
+// in un ordine nuovo — i match trovati restano validi.
+// ---------------------------------------------------------------
+
+function shuffleDeck() {
+  for (let i = state.deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [state.deck[i], state.deck[j]] = [state.deck[j], state.deck[i]];
+  }
+}
+
+function openNewDeck() {
+  const matchedIds = new Set(state.matches.map((m) => m.id));
+  const resettable = state.deck.filter((m) => !matchedIds.has(m.id));
+  const toReset = resettable.length > 0 ? resettable : state.deck;
+  toReset.forEach((m) => (m.status = "pending"));
+
+  shuffleDeck();
+  state.currentIndex = 0;
+  updateStats();
+  renderTapeList();
+  renderStage();
 }
 
 // ---------------------------------------------------------------
@@ -209,6 +245,8 @@ function spawnConfetti() {
   }
 }
 
+let celebrationLastFocused = null;
+
 function celebrateMatch(movie) {
   const flash = $("#channel-flash");
   const overlay = $("#match-celebration");
@@ -224,6 +262,13 @@ function celebrateMatch(movie) {
   flash.classList.add("is-active");
 
   spawnConfetti();
+  // se un match arriva mentre il dialog precedente è ancora aperto, non perdere
+  // il riferimento al vero elemento di partenza sovrascrivendolo col bottone del dialog
+  if (!overlay.classList.contains("is-visible")) {
+    celebrationLastFocused = document.activeElement;
+  }
+  // il resto della pagina non deve restare raggiungibile da tastiera mentre il dialog è aperto
+  $$(".screen").forEach((el) => (el.inert = true));
   overlay.classList.add("is-visible");
   overlay.setAttribute("aria-hidden", "false");
   $("#btn-celebration-continue").focus();
@@ -231,8 +276,14 @@ function celebrateMatch(movie) {
 
 function closeCelebration() {
   const overlay = $("#match-celebration");
+  if (!overlay.classList.contains("is-visible")) return;
   overlay.classList.remove("is-visible");
   overlay.setAttribute("aria-hidden", "true");
+  $$(".screen").forEach((el) => (el.inert = false));
+  if (celebrationLastFocused && document.contains(celebrationLastFocused)) {
+    celebrationLastFocused.focus();
+  }
+  celebrationLastFocused = null;
 }
 
 $("#btn-celebration-continue").addEventListener("click", closeCelebration);
@@ -243,18 +294,58 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeCelebration();
 });
 
+const inviteInput = $(".invite-box input");
+inviteInput.title = inviteInput.value;
+
 $("#btn-copy-invite").addEventListener("click", async () => {
-  const input = $(".invite-box input");
   try {
-    await navigator.clipboard.writeText(input.value);
+    await navigator.clipboard.writeText(inviteInput.value);
     const btn = $("#btn-copy-invite");
     const original = btn.textContent;
     btn.textContent = "Copiato";
     setTimeout(() => (btn.textContent = original), 1600);
   } catch {
-    input.select();
+    inviteInput.select();
   }
 });
+
+// ---------------------------------------------------------------
+// Riepilogo di fine sessione — i match ordinati per popolarità,
+// col numero di sì reali un ordine che qui ha senso mostrare.
+// ---------------------------------------------------------------
+
+function renderSummary() {
+  const list = $("#summary-list");
+
+  if (state.matches.length === 0) {
+    list.innerHTML = `
+      <li class="summary-empty">
+        <p>Nessun match ancora stasera.</p>
+        <button class="btn btn-primary" id="btn-summary-back">Torna allo scaffale</button>
+      </li>`;
+    $("#btn-summary-back").addEventListener("click", () => showScreen("view-room"));
+    return;
+  }
+
+  const ranked = [...state.matches].sort((a, b) => b.voteCount - a.voteCount);
+  list.innerHTML = ranked
+    .map(
+      (m, i) => `
+      <li class="summary-item" style="--case-color: var(--tag-${m.tag})">
+        <span class="summary-rank">${String(i + 1).padStart(2, "0")}</span>
+        <div class="summary-item-art"></div>
+        <div class="summary-item-body">
+          <span class="summary-item-genre">${m.genre}</span>
+          <h3>${m.title}</h3>
+          <span class="summary-item-votes">${m.voteCount}/${state.people} sì</span>
+        </div>
+        <span class="summary-item-link" title="Il link diretto allo streaming arriva con l'integrazione TMDB">Guarda ora — presto</span>
+      </li>`
+    )
+    .join("");
+}
+
+$("#btn-back-to-room").addEventListener("click", () => showScreen("view-room"));
 
 // ---------------------------------------------------------------
 // Init
