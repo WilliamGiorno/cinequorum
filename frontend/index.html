@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineQuorum — scegliete il film insieme</title>
+  <meta name="description" content="Crea una stanza, invita gli amici, swipate sugli stessi film. Quando siete abbastanza d'accordo, scatta il match." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="scanline-overlay" aria-hidden="true"></div>
+
+  <!-- ============================================================
+       SCHERMATA 1 — Landing / muro della videoteca
+       ============================================================ -->
+  <main id="view-landing" class="screen is-active">
+    <nav class="landing-nav">
+      <span class="wordmark">CineQuorum</span>
+      <span class="tracking-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+    </nav>
+
+    <div class="shelf-wall" id="shelf-wall" aria-hidden="true"></div>
+
+    <section class="hero">
+      <span class="hero-eyebrow">● in noleggio stasera</span>
+      <h1>Nessuno vuole<br /><em>scegliere</em> il film.</h1>
+      <p class="lede">
+        Aprite una stanza, mandate il link al gruppo. Swipate tutti sullo stesso scaffale.
+        Quando abbastanza persone dicono sì allo stesso titolo, scatta il match — e la
+        serata è decisa senza mezz'ora di "boh, quello che vuoi tu".
+      </p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" id="btn-open-room">Apri una stanza</button>
+        <button class="btn btn-ghost" id="btn-join-room">Ho un invito</button>
+      </div>
+      <span class="rewind-strip">Be kind <strong>rewind</strong> — arrivate puntuali stasera</span>
+    </section>
+
+    <section class="how-it-works" aria-label="Come funziona">
+      <article class="step">
+        <span class="step-tag">01 — apri</span>
+        <h3>Scegli il genere</h3>
+        <p>Filtra per genere, anno e piattaforme che avete davvero. Il mazzo di film si genera una sola volta, uguale per tutti.</p>
+      </article>
+      <article class="step">
+        <span class="step-tag">02 — swipa</span>
+        <h3>Estrai le cassette</h3>
+        <p>Ogni titolo è una custodia sullo scaffale condiviso. Chi vuole vederlo dice sì, in privato — nessuno saprà chi ha rifiutato cosa.</p>
+      </article>
+      <article class="step">
+        <span class="step-tag">03 — guarda</span>
+        <h3>Scatta il match</h3>
+        <p>Raggiunta la soglia, tutti vengono avvisati in tempo reale. Il match resta a schermo con il link diretto per guardarlo.</p>
+      </article>
+    </section>
+  </main>
+
+  <!-- ============================================================
+       SCHERMATA 2 — Stanza / scaffale verticale + custodia estratta
+       ============================================================ -->
+  <main id="view-room" class="screen">
+    <header class="room-topbar">
+      <button class="wordmark-small" id="btn-back-landing">CineQuorum</button>
+      <span class="room-code">stanza <strong id="room-code-value">SERATA-7X2</strong></span>
+    </header>
+
+    <div class="room-layout">
+      <!-- scaffale: la libreria verticale da cui si estraggono i film -->
+      <nav class="shelf-rail" aria-label="Scaffale dei film della stanza">
+        <p class="shelf-rail-label">Scaffale · 10 titoli</p>
+        <ul class="tape-list" id="tape-list"></ul>
+      </nav>
+
+      <!-- banco centrale: la custodia estratta -->
+      <section class="counter-stage" id="counter-stage" aria-live="polite"></section>
+
+      <!-- pannello laterale: stato della stanza -->
+      <aside class="side-panel">
+        <div class="panel-block">
+          <h4>Scontrino della stanza</h4>
+          <div class="receipt-line"><span>In sala</span><strong id="stat-people">4 persone</strong></div>
+          <div class="receipt-line"><span>Soglia match</span><strong id="stat-threshold">3 sì</strong></div>
+          <div class="receipt-line"><span>Rimasti sullo scaffale</span><strong id="stat-remaining">10</strong></div>
+        </div>
+
+        <div class="panel-block">
+          <h4>Match trovati</h4>
+          <ul class="match-list" id="match-list">
+            <li class="match-empty">Ancora nessun match — continuate a swipare.</li>
+          </ul>
+        </div>
+
+        <div class="panel-block">
+          <h4>Invita ancora</h4>
+          <div class="invite-box">
+            <input type="text" readonly value="cinequorum.app/s/7x2" aria-label="Link di invito alla stanza" />
+            <button id="btn-copy-invite">Copia</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- il momento del match: unico picco "festa" della pagina, tutto il resto resta quieto -->
+  <div class="channel-flash" id="channel-flash" aria-hidden="true"></div>
+
+  <div class="match-celebration" id="match-celebration" role="alertdialog" aria-modal="true" aria-labelledby="celebration-title" aria-hidden="true">
+    <div class="confetti-field" id="confetti-field" aria-hidden="true"></div>
+    <div class="match-celebration-card">
+      <span class="match-stamp" aria-hidden="true">Match!</span>
+      <div class="match-celebration-art" id="celebration-art">
+        <span class="match-celebration-genre" id="celebration-genre"></span>
+        <h2 class="match-celebration-title" id="celebration-title"></h2>
+      </div>
+      <p class="match-celebration-copy" id="celebration-copy"></p>
+      <button class="btn btn-primary" id="btn-celebration-continue">Continua a swipare</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
