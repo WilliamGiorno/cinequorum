@@ -23,12 +23,17 @@ const MOVIES = [
     synopsis: "Una linguista prova a parlare con chi è arrivato senza dire perché." },
 ];
 
+const GENRES = ["azione", "commedia", "scifi", "drammatico", "animazione"];
+const GENRE_LABELS = { azione: "Azione", commedia: "Commedia", scifi: "Fantascienza", drammatico: "Drammatico", animazione: "Animazione" };
+const PROVIDERS = ["Netflix", "Prime Video", "Disney+", "NOW"];
+
 const state = {
   deck: MOVIES.map((m, i) => ({ ...m, id: i, status: "pending" })), // pending | passed | rented
   currentIndex: 0,
   matches: [],
   threshold: 3,
   people: 4,
+  filters: { genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode: "maggioranza" },
 };
 
 // ---------------------------------------------------------------
@@ -44,9 +49,10 @@ function showScreen(id) {
   if (id === "view-summary") renderSummary();
 }
 
-$("#btn-open-room").addEventListener("click", () => showScreen("view-room"));
+$("#btn-open-room").addEventListener("click", () => showScreen("view-create"));
 $("#btn-join-room").addEventListener("click", () => showScreen("view-room"));
 $("#btn-back-landing").addEventListener("click", () => showScreen("view-landing"));
+$("#btn-create-back").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-end-session").addEventListener("click", () => showScreen("view-summary"));
 $("#btn-summary-wordmark").addEventListener("click", () => showScreen("view-landing"));
 
@@ -67,6 +73,79 @@ function buildShelfWall() {
     spine.style.animationDelay = (i * 0.015) + "s";
     wall.appendChild(spine);
   }
+}
+
+// ---------------------------------------------------------------
+// Creazione stanza: i filtri dell'host generano il mazzo
+// ---------------------------------------------------------------
+
+function buildChip(container, value, label, name) {
+  const chipLabel = document.createElement("label");
+  chipLabel.className = "chip";
+  chipLabel.innerHTML = `<input type="checkbox" name="${name}" value="${value}" /><span>${label}</span>`;
+  container.appendChild(chipLabel);
+}
+
+function matchingCount() {
+  const genres = $$('input[name="genre"]:checked').map((el) => el.value);
+  const yearFrom = Number($("#year-from").value);
+  const yearTo = Number($("#year-to").value);
+  return MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo).length;
+}
+
+function updateCreateRoomCount() {
+  const count = matchingCount();
+  const note = $("#create-room-count");
+  const submitBtn = $('#create-room-form button[type="submit"]');
+  note.textContent = count === 0 ? "Nessun titolo corrisponde a questi filtri — allargate la ricerca." : `${count} titol${count === 1 ? "o" : "i"} sullo scaffale con questi filtri.`;
+  note.classList.toggle("is-warning", count === 0);
+  submitBtn.disabled = count === 0;
+}
+
+function initCreateRoomForm() {
+  const genreChips = $("#genre-chips");
+  const providerChips = $("#provider-chips");
+  GENRES.forEach((g) => buildChip(genreChips, g, GENRE_LABELS[g], "genre"));
+  PROVIDERS.forEach((p) => buildChip(providerChips, p, p, "provider"));
+
+  const years = [];
+  for (let y = 1970; y <= 2025; y += 5) years.push(y);
+  const fromSelect = $("#year-from");
+  const toSelect = $("#year-to");
+  years.forEach((y) => fromSelect.appendChild(new Option(y, y)));
+  years.forEach((y) => toSelect.appendChild(new Option(y, y, false, y === 2025)));
+  fromSelect.value = 1970;
+
+  $("#create-room-form").addEventListener("input", updateCreateRoomCount);
+  updateCreateRoomCount();
+
+  $("#create-room-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (matchingCount() === 0) return;
+
+    const genres = $$('input[name="genre"]:checked').map((el) => el.value);
+    const providers = $$('input[name="provider"]:checked').map((el) => el.value);
+    const yearFrom = Number(fromSelect.value);
+    const yearTo = Number(toSelect.value);
+    const mode = $('input[name="match-mode"]:checked').value;
+
+    state.filters = { genres, providers, yearFrom, yearTo, mode };
+    state.threshold = mode === "unanimita" ? state.people : Math.ceil((state.people + 1) / 2);
+    state.matches = [];
+    state.deck = MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo).map((m, i) => ({ ...m, id: i, status: "pending" }));
+    shuffleDeck();
+    state.currentIndex = 0;
+
+    $("#shelf-rail-count").textContent = `Scaffale · ${state.deck.length} titol${state.deck.length === 1 ? "o" : "i"}`;
+    $("#stat-threshold").textContent = mode === "unanimita" ? `${state.threshold} sì (tutti)` : `${state.threshold} sì`;
+    $("#stat-providers").textContent = providers.length === 0 ? "tutti" : providers.join(", ");
+
+    updateStats();
+    renderTapeList();
+    renderStage();
+    renderMatches();
+    showScreen("view-room");
+  });
 }
 
 // ---------------------------------------------------------------
@@ -352,5 +431,6 @@ $("#btn-back-to-room").addEventListener("click", () => showScreen("view-room"));
 // ---------------------------------------------------------------
 
 buildShelfWall();
+initCreateRoomForm();
 renderTapeList();
 renderStage();

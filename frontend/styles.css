@@ -346,6 +346,180 @@ a {
 }
 
 /* ============================================================
+   CREAZIONE STANZA — il modulo di noleggio dell'host
+   ============================================================ */
+
+.create-room {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4rem) clamp(1.25rem, 5vw, 2rem) 5rem;
+}
+
+.form-field {
+  border: none;
+  border-top: 1px solid rgba(241, 233, 216, 0.1);
+  padding: 1.5rem 0 0;
+  margin: 1.5rem 0 0;
+}
+
+.form-field legend {
+  padding: 0 0 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-500);
+}
+
+.form-field-hint {
+  color: var(--cream-200);
+  opacity: 0.55;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.chip {
+  position: relative;
+  cursor: pointer;
+}
+
+.chip input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.chip span {
+  display: inline-block;
+  font-size: 0.85rem;
+  color: var(--cream-100);
+  background: var(--navy-800);
+  border: 1px solid rgba(241, 233, 216, 0.15);
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.chip input:checked + span {
+  background: var(--gold-500);
+  border-color: var(--gold-500);
+  color: var(--ink-900);
+  font-weight: 600;
+}
+
+.chip input:focus-visible + span {
+  outline: 3px solid var(--teal-400);
+  outline-offset: 2px;
+}
+
+.year-range {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.year-range label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--cream-200);
+}
+
+.year-range select {
+  background: var(--navy-800);
+  border: 1px solid rgba(241, 233, 216, 0.15);
+  border-radius: 4px;
+  color: var(--cream-100);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  padding: 0.5rem 0.6rem;
+}
+
+.mode-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+}
+
+.mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  background: var(--navy-800);
+  border: 1px solid rgba(241, 233, 216, 0.15);
+  border-radius: var(--radius-card);
+  padding: 1rem 1.1rem;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.mode-card input {
+  position: absolute;
+  opacity: 0;
+}
+
+.mode-card:has(input:checked) {
+  border-color: var(--gold-500);
+  background: color-mix(in srgb, var(--gold-500) 12%, var(--navy-800));
+}
+
+.mode-card:has(input:focus-visible) {
+  outline: 3px solid var(--teal-400);
+  outline-offset: 2px;
+}
+
+.mode-card-title {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  letter-spacing: 0.02em;
+  color: var(--cream-100);
+}
+
+.mode-card-copy {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--cream-200);
+}
+
+.create-room-actions {
+  margin-top: 2.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+
+.create-room-actions .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.create-room-note {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--cream-200);
+  opacity: 0.7;
+  margin: 0;
+}
+
+.create-room-note.is-warning {
+  color: var(--rewind-500);
+  opacity: 1;
+}
+
+/* ============================================================
    STANZA — scaffale + custodia + banco
    ============================================================ */
 
@@ -1171,6 +1345,10 @@ a {
 
   .summary-item {
     grid-template-columns: auto auto 1fr;
+  }
+
+  .mode-choice {
+    grid-template-columns: 1fr;
   }
 
   .summary-item-link {

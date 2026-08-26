@@ -60,7 +60,62 @@
   </main>
 
   <!-- ============================================================
-       SCHERMATA 2 — Stanza / scaffale verticale + custodia estratta
+       SCHERMATA 2 — Creazione stanza: i filtri dell'host
+       ============================================================ -->
+  <main id="view-create" class="screen">
+    <header class="room-topbar">
+      <button class="wordmark-small" id="btn-create-back">CineQuorum</button>
+      <span class="room-code">host · nuova stanza</span>
+    </header>
+
+    <form class="create-room" id="create-room-form">
+      <p class="summary-eyebrow">Prima di aprire lo scaffale</p>
+      <h1 class="summary-heading">Cosa può capitare stasera?</h1>
+      <p class="summary-lede">Il mazzo si genera una volta sola con questi filtri — stesso ordine per tutti, anche per chi entra dopo.</p>
+
+      <fieldset class="form-field">
+        <legend>Generi <span class="form-field-hint">— nessuno selezionato vale "tutti"</span></legend>
+        <div class="chip-group" id="genre-chips" role="group" aria-label="Generi"></div>
+      </fieldset>
+
+      <fieldset class="form-field">
+        <legend>Anni</legend>
+        <div class="year-range">
+          <label>Da <select id="year-from"></select></label>
+          <label>A <select id="year-to"></select></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-field">
+        <legend>Dove guardate di solito <span class="form-field-hint">— serve a scartare i match introvabili</span></legend>
+        <div class="chip-group" id="provider-chips" role="group" aria-label="Servizi di streaming"></div>
+      </fieldset>
+
+      <fieldset class="form-field">
+        <legend>Soglia match</legend>
+        <div class="mode-choice">
+          <label class="mode-card">
+            <input type="radio" name="match-mode" value="maggioranza" checked />
+            <span class="mode-card-title">Maggioranza assoluta</span>
+            <span class="mode-card-copy">Basta più della metà dei presenti d'accordo sullo stesso titolo.</span>
+          </label>
+          <label class="mode-card">
+            <input type="radio" name="match-mode" value="unanimita" />
+            <span class="mode-card-title">Unanimità</span>
+            <span class="mode-card-copy">Match solo se dicono sì tutti quelli che hanno visto il titolo.</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="create-room-actions">
+        <button type="submit" class="btn btn-primary">Apri la stanza</button>
+        <p class="create-room-note" id="create-room-count"></p>
+      </div>
+    </form>
+  </main>
+
+  <!-- ============================================================
+       SCHERMATA 3 — Stanza / scaffale verticale + custodia estratta
        ============================================================ -->
   <main id="view-room" class="screen">
     <header class="room-topbar">
@@ -74,7 +129,7 @@
     <div class="room-layout">
       <!-- scaffale: la libreria verticale da cui si estraggono i film -->
       <nav class="shelf-rail" aria-label="Scaffale dei film della stanza">
-        <p class="shelf-rail-label">Scaffale · 10 titoli</p>
+        <p class="shelf-rail-label" id="shelf-rail-count">Scaffale · 10 titoli</p>
         <ul class="tape-list" id="tape-list"></ul>
       </nav>
 
@@ -88,6 +143,7 @@
           <div class="receipt-line"><span>In sala</span><strong id="stat-people">4 persone</strong></div>
           <div class="receipt-line"><span>Soglia match</span><strong id="stat-threshold">3 sì</strong></div>
           <div class="receipt-line"><span>Rimasti sullo scaffale</span><strong id="stat-remaining">10</strong></div>
+          <div class="receipt-line"><span>Servizi</span><strong id="stat-providers">tutti</strong></div>
         </div>
 
         <div class="panel-block">
@@ -111,7 +167,7 @@
   </main>
 
   <!-- ============================================================
-       SCHERMATA 3 — Riepilogo di fine sessione
+       SCHERMATA 4 — Riepilogo di fine sessione
        ============================================================ -->
   <main id="view-summary" class="screen">
     <header class="room-topbar">
