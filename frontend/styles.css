@@ -696,6 +696,20 @@ a {
   padding: 1.5rem 1.25rem;
 }
 
+.tmdb-attribution {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  line-height: 1.5;
+  color: var(--cream-200);
+  opacity: 0.4;
+  margin: 0;
+}
+
+.summary .tmdb-attribution {
+  margin-top: 2.5rem;
+  max-width: 26rem;
+}
+
 .panel-block {
   margin-bottom: 2rem;
 }
