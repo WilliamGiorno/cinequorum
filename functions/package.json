@@ -17,6 +17,7 @@
   },
   "private": true,
   "devDependencies": {
+    "@types/node": "^20.19.43",
     "typescript": "^5.6.0"
   }
 }
