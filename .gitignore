@@ -7,3 +7,4 @@ ui-debug.log
 *.log
 .env
 .env.local
+functions/lib/

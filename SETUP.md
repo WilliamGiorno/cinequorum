@@ -36,10 +36,14 @@ firebase functions:secrets:set TMDB_API_KEY
 ## 3. Deploy e verifica
 
 ```bash
-cd functions && npm install && cd ..
-firebase emulators:start   # per testare in locale prima del deploy vero
-firebase deploy
+npm install                        # strumenti del repo: TypeScript, CLI di Firebase (si usa con `npx firebase`)
+npm --prefix functions install
+npm --prefix functions run build   # le functions sono in TypeScript: gli emulatori leggono `functions/lib/`
+npx firebase emulators:start       # per testare in locale prima del deploy vero
+npx firebase deploy                # il build delle functions parte da solo (`predeploy` in firebase.json)
 ```
+
+Prima di ogni commit: `npm run typecheck` (tipi di frontend e functions) e `npm test` (la regola del match). Il frontend non ha build: `frontend/` è servito così com'è, e i tipi si controllano con JSDoc e `// @ts-check`. Il modello dati condiviso è in `tipi/modello.d.ts`, la regola del match in `frontend/shared/match.js`.
 
 Testa in ordine: `createRoom` (crea una stanza e verifica che `moviesCache` si popoli), poi uno swipe scritto a mano su `rooms/{roomId}/swipes/{uid}_{movieId}` per vedere `calcolaMatch` scattare quando la soglia è raggiunta.
 
