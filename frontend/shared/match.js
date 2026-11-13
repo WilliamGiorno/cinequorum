@@ -5,7 +5,7 @@
 //
 // La funzione decide SE i sì bastano, dato il numero di persone che contano per quel titolo.
 // CHI conta (tutti i presenti in sala, o solo chi ha già votato) lo decide chi la chiama:
-// vedi la issue #23.
+// vedi la issue #7 (commento del 30 ottobre 2026).
 (function () {
   "use strict";
 

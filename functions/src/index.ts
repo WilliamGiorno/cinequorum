@@ -130,7 +130,7 @@ async function discoverMovies({ genres, yearFrom, yearTo, apiKey }: { genres: st
 // Si attiva a ogni scrittura di uno swipe. La regola (maggioranza o unanimità)
 // è quella di frontend/shared/match.js, la stessa che usa il client.
 //
-// ATTENZIONE, issue #23: qui i "votanti" sono le persone che hanno già detto
+// ATTENZIONE, issue #7 (commento del 30 ottobre 2026): qui i "votanti" sono le persone che hanno già detto
 // sì o no a questo film (README §3), non le persone in sala. Con questo
 // denominatore il primo sì fa scattare il match. Va deciso chi conta come
 // votante prima del primo deploy reale.
