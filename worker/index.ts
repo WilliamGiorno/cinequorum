@@ -36,9 +36,12 @@ async function creaStanza(request: Request, env: Env): Promise<Response> {
   if (Number(request.headers.get("content-length") ?? 0) > LIMITE_CORPO) {
     return json({ errore: "Richiesta troppo grande." }, 413);
   }
+  // il content-length manca nelle richieste chunked: si ricontrolla sul testo letto
+  const testo = await request.text();
+  if (testo.length > LIMITE_CORPO) return json({ errore: "Richiesta troppo grande." }, 413);
   let corpo: unknown;
   try {
-    corpo = await request.json();
+    corpo = JSON.parse(testo);
   } catch {
     return json({ errore: "Il corpo deve essere JSON." }, 400);
   }

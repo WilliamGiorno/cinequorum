@@ -76,6 +76,32 @@ describe("creazione stanza", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("creaRoomConTmdbIrraggiungibileRisponde502", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.15"));
+    expect(risposta.status).toBe(502);
+  });
+
+  it("creaRoomRifiutaCorpoChunkedOltreIlLimiteSenzaChiamareTmdb", async () => {
+    const fetchSpy = simulaTmdb();
+    const corpo = JSON.stringify({ ...FILTRI_VALIDI, riempitivo: "x".repeat(5000) });
+    const flusso = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(corpo));
+        controller.close();
+      },
+    });
+    const risposta = await exports.default.fetch(
+      new Request("https://cinequorum.test/api/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.16" },
+        body: flusso,
+      }),
+    );
+    expect(risposta.status).toBe(413);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("creaRoomConNessunTitoloRispondeNessunMazzo", async () => {
     simulaTmdb([]);
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.13"));

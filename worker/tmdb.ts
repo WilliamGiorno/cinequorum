@@ -35,9 +35,15 @@ export async function cercaMazzo(
   });
   if (idGeneri.length > 0) parametri.set("with_genres", idGeneri.join(","));
 
-  const risposta = await fetch(`${baseUrl}/discover/movie?${parametri}`);
-  if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
-  const corpo = (await risposta.json()) as TmdbDiscover;
+  let corpo: TmdbDiscover;
+  try {
+    const risposta = await fetch(`${baseUrl}/discover/movie?${parametri}`);
+    if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
+    corpo = (await risposta.json()) as TmdbDiscover;
+  } catch (errore) {
+    if (errore instanceof ErroreTmdb) throw errore;
+    throw new ErroreTmdb(`TMDB non raggiungibile: ${errore}`);
+  }
   const escludi = new Set(esclusi);
 
   return (corpo.results ?? [])
