@@ -72,6 +72,10 @@ export class Room extends DurableObject<Env> {
       if (!RE_UID.test(dati.uid) || dati.nome.trim().length === 0) {
         return invia(ws, { tipo: "errore", motivo: "Serve un nome e un id client valido." });
       }
+      const giaEntrato = ws.deserializeAttachment() as Partecipante | null;
+      if (giaEntrato && giaEntrato.uid !== dati.uid) {
+        return invia(ws, { tipo: "errore", motivo: "Questa connessione è già entrata con un altro id." });
+      }
       ws.serializeAttachment({ uid: dati.uid, nome: dati.nome.trim().slice(0, 24) } satisfies Partecipante);
       return this.mandaStato(ws);
     }

@@ -2,6 +2,7 @@ name = "cinequorum"
 main = "worker/index.ts"
 compatibility_date = "2026-12-01"
 preview_urls = false
+workers_dev = false
 
 # The site is served on its own subdomain; the rest of williamgiorno.dev is someone else's Worker.
 routes = [{ pattern = "cinequorum.williamgiorno.dev", custom_domain = true }]

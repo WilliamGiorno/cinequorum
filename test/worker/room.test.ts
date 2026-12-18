@@ -145,6 +145,23 @@ describe("stanza in tempo reale", () => {
     terza.chiudi();
   });
 
+  it("unaConnessioneNonPuoRientrareConUnAltroIdPerVotareDiNuovo", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const anna = await collegaClient(roomId);
+    anna.invia({ tipo: "join", uid: UID_ANNA, nome: "Anna" });
+    await anna.attendiTipo("stanza");
+
+    anna.invia({ tipo: "join", uid: UID_BRUNO, nome: "Finto" });
+    const errore = await anna.attendiTipo("errore");
+    expect(errore.motivo).toContain("già entrata");
+
+    anna.invia({ tipo: "swipe", movieId: 202, decisione: "rented" });
+    const aggiornamento = await anna.attendi((m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, unknown>)["202"] !== undefined);
+    expect(aggiornamento.conteggi, "il voto resta uno solo, a nome di Anna").toEqual({ "202": { si: 1, votanti: 1 } });
+    expect(aggiornamento.partecipanti).toEqual(["Anna"]);
+    anna.chiudi();
+  });
+
   it("unClientVedeSoloIVotiSuoiNelloStato", async () => {
     const roomId = await creaStanza("unanimita");
     const anna = await collegaClient(roomId);

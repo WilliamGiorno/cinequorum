@@ -577,7 +577,7 @@ function vota(si) {
   if (!occupato() && sala.swipe && sala.swipe.attivo) sala.swipe.decidi(si);
 }
 
-// Il veto toglie il film dal mazzo per tutti, per questa serata: la card scende ed esce.
+// Il veto vale come un no e toglie il film dal proprio mazzo per questa serata: la card scende ed esce.
 function vetoCurrent() {
   const card = cardSopra();
   const film = sala.corrente;
