@@ -63,6 +63,19 @@ describe("creazione stanza", () => {
     expect(await risposta.text()).not.toContain(CHIAVE_TMDB);
   });
 
+  it("creaRoomRifiutaCorpoOltreIlLimiteSenzaChiamareTmdb", async () => {
+    const fetchSpy = simulaTmdb();
+    const risposta = await exports.default.fetch(
+      new Request("https://cinequorum.test/api/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": "5000", "cf-connecting-ip": "198.51.100.14" },
+        body: JSON.stringify(FILTRI_VALIDI),
+      }),
+    );
+    expect(risposta.status).toBe(413);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("creaRoomConNessunTitoloRispondeNessunMazzo", async () => {
     simulaTmdb([]);
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.13"));

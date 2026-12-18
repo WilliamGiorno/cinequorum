@@ -191,4 +191,27 @@ describe("stanza in tempo reale", () => {
     expect((await anna.attendiTipo("errore", anna.messaggi.length - 1)).motivo).toBe("Messaggio non valido.");
     anna.chiudi();
   });
+
+  it("messaggioOltreIlLimiteRispondeMessaggioNonValido", async () => {
+    const roomId = await creaStanza();
+    const anna = await collegaClient(roomId);
+    anna.inviaTesto(JSON.stringify({ tipo: "join", uid: UID_ANNA, nome: "A".repeat(3000) }));
+    expect((await anna.attendiTipo("errore")).motivo).toBe("Messaggio non valido.");
+    anna.chiudi();
+  });
+
+  it("swipeConDecisioneNonAmmessaRispondeErroreENonVota", async () => {
+    const roomId = await creaStanza();
+    const anna = await collegaClient(roomId);
+    anna.invia({ tipo: "join", uid: UID_ANNA, nome: "Anna" });
+    await anna.attendiTipo("stanza");
+    anna.invia({ tipo: "swipe", movieId: 201, decisione: "forse" });
+    expect((await anna.attendiTipo("errore")).motivo).toBe("Decisione non valida.");
+
+    const bruno = await collegaClient(roomId);
+    bruno.invia({ tipo: "join", uid: UID_BRUNO, nome: "Bruno" });
+    expect((await bruno.attendiTipo("stanza")).conteggi).toEqual({});
+    anna.chiudi();
+    bruno.chiudi();
+  });
 });
