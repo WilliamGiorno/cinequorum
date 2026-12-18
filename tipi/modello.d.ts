@@ -1,10 +1,10 @@
-// Il modello dati di CineQuorum, condiviso tra frontend e Cloud Functions (README §6).
+// Il modello dati di CineQuorum, condiviso tra frontend e Worker (README §6).
 // Solo tipi: questo file non finisce né nel browser né nel deploy.
 
 /** Come si decide un match: più della metà dei votanti, oppure tutti. */
 export type Modo = "maggioranza" | "unanimita";
 
-/** Il voto su un titolo. I nomi vengono dal prototipo: "rented" è sì, "passed" è no. */
+/** Il voto su un titolo. "rented" è sì, "passed" è no (il veto è un no). */
 export type Decisione = "rented" | "passed";
 
 /** I filtri scelti dall'host quando crea la stanza. */
@@ -14,68 +14,63 @@ export interface FiltriStanza {
   yearFrom: number;
   yearTo: number;
   mode: Modo;
-  mood?: string | null;
+  mood: string | null;
 }
 
-/** `rooms/{roomId}` */
-export interface Stanza {
-  hostUid: string;
-  filters: FiltriStanza;
-  mode: Modo;
-  createdAt: unknown;
-}
-
-/** `rooms/{roomId}/deck/deck`: il mazzo, generato una volta sola, uguale per tutti. */
-export interface Mazzo {
-  movieIds: number[];
-  createdAt: unknown;
-}
-
-/** `moviesCache/{movieId}`: la scheda di un film come arriva da TMDB. */
+/** Un film del mazzo, come arriva da TMDB e come lo conosce il client. */
 export interface FilmTmdb {
   id: number;
   title: string;
   overview: string;
   posterPath: string | null;
   releaseYear: string;
-  genreIds: number[];
+  /** Tag del genere dei filtri (chiave di GENRES in frontend/app.js), "" se nessuno. */
+  tag: string;
   voteAverage: number;
 }
 
-/** `rooms/{roomId}/swipes/{uid_movieId}`: privato, lo legge solo chi l'ha scritto. */
-export interface Voto {
-  uid: string;
-  movieId: number;
-  decision: Decisione;
-}
-
-/** `rooms/{roomId}/matches/{movieId}`: lo scrive solo la Cloud Function. */
-export interface Match {
-  movieId: number;
-  voteCount: number;
-  totalSwiped: number;
-  matchedAt: unknown;
-}
-
-// ---- Prototipo client-side (frontend/app.js), finché il mazzo non arriva da Firestore ----
-
+/** Stato di un film per il client: quello che ha deciso chi guarda. */
 export type StatoFilm = "pending" | "passed" | "rented" | "vetoed";
 
-export interface FilmCatalogo {
+/** Un film del mazzo nel client. */
+export interface FilmMazzo extends FilmTmdb {
   key: string;
-  title: string;
   genre: string;
-  tag: string;
-  year: number;
-  runtime: string;
-  synopsis: string;
-}
-
-export interface FilmMazzo extends FilmCatalogo {
-  id: number;
   status: StatoFilm;
-  /** Quanti degli altri in sala dicono sì: simulato. */
-  othersYes: number;
-  /** I sì raccolti, valorizzato quando scatta il match. */
   voteCount?: number;
 }
+
+/** Conteggi aggregati di un titolo: quanti sì e quanti hanno votato. Nessun voto individuale. */
+export interface Conteggio {
+  si: number;
+  votanti: number;
+}
+
+/** Un match: il titolo ha raggiunto la soglia. */
+export interface Match {
+  movieId: number;
+  si: number;
+  votanti: number;
+}
+
+/** Messaggi dal client alla stanza (WebSocket). */
+export type MessaggioClient =
+  | { tipo: "join"; uid: string; nome: string }
+  | { tipo: "swipe"; movieId: number; decisione: Decisione };
+
+/** Messaggi dalla stanza al client (WebSocket). */
+export type MessaggioServer =
+  | {
+      tipo: "stanza";
+      mode: Modo;
+      filtri: FiltriStanza;
+      mazzo: FilmTmdb[];
+      partecipanti: string[];
+      conteggi: Record<string, Conteggio>;
+      match: Match[];
+      /** I voti di questo client soltanto: mai quelli degli altri. */
+      tuoi: Record<string, Decisione>;
+    }
+  | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio> }
+  | { tipo: "match"; movieId: number; si: number; votanti: number }
+  | { tipo: "errore"; motivo: string };

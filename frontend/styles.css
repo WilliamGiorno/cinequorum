@@ -114,6 +114,7 @@ button.marchio { min-height: 44px; }
   overflow: hidden;
 }
 .forma { position: absolute; inset: 0 0 auto 0; width: 100%; height: 60%; opacity: 0.3; }
+.poster { position: absolute; inset: 0 0 auto 0; width: 100%; height: 60%; object-fit: cover; }
 
 /* ============================================================
    Home

@@ -1,0 +1,68 @@
+import type { FilmTmdb, FiltriStanza } from "../tipi/modello";
+
+/** Tag dei generi dei filtri (vedi GENRES in frontend/app.js) con l'id genere TMDB. */
+export const GENERI_TMDB: Record<string, number> = {
+  azione: 28,
+  commedia: 35,
+  scifi: 878,
+  drammatico: 18,
+  animazione: 16,
+};
+
+const TAG_PER_GENERE_TMDB = Object.fromEntries(Object.entries(GENERI_TMDB).map(([tag, id]) => [id, tag]));
+
+/** Il fallimento di una chiamata a TMDB: la stanza non si crea, il mazzo non è stato generato. */
+export class ErroreTmdb extends Error {}
+
+/**
+ * Il mazzo di una stanza: TMDB `discover/movie` coi filtri dell'host, come prima della migrazione.
+ * I titoli già visti insieme (`esclusi`) si tolgono prima del taglio a 20.
+ */
+export async function cercaMazzo(
+  filtri: Pick<FiltriStanza, "genres" | "yearFrom" | "yearTo">,
+  esclusi: number[],
+  apiKey: string,
+  baseUrl: string,
+): Promise<FilmTmdb[]> {
+  const idGeneri = filtri.genres.map((tag) => GENERI_TMDB[tag]).filter(Boolean);
+  const parametri = new URLSearchParams({
+    api_key: apiKey,
+    language: "it-IT",
+    sort_by: "popularity.desc",
+    "primary_release_date.gte": `${filtri.yearFrom}-01-01`,
+    "primary_release_date.lte": `${filtri.yearTo}-12-31`,
+    include_adult: "false",
+  });
+  if (idGeneri.length > 0) parametri.set("with_genres", idGeneri.join(","));
+
+  const risposta = await fetch(`${baseUrl}/discover/movie?${parametri}`);
+  if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
+  const corpo = (await risposta.json()) as TmdbDiscover;
+  const escludi = new Set(esclusi);
+
+  return (corpo.results ?? [])
+    .filter((film) => !escludi.has(film.id))
+    .slice(0, 20)
+    .map((film) => ({
+      id: film.id,
+      title: film.title,
+      overview: film.overview,
+      posterPath: film.poster_path,
+      releaseYear: (film.release_date || "").slice(0, 4),
+      tag: film.genre_ids.map((id) => TAG_PER_GENERE_TMDB[id]).find(Boolean) ?? "",
+      voteAverage: film.vote_average,
+    }));
+}
+
+/** La parte della risposta di TMDB `discover/movie` che usiamo. */
+interface TmdbDiscover {
+  results?: Array<{
+    id: number;
+    title: string;
+    overview: string;
+    poster_path: string | null;
+    release_date?: string;
+    genre_ids: number[];
+    vote_average: number;
+  }>;
+}

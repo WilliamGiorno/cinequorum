@@ -75,7 +75,7 @@
   <main id="view-join" class="screen">
     <header class="barra">
       <button class="marchio" id="btn-join-back">CineQuorum</button>
-      <span class="barra-info">Sala <strong>SERATA-7X2</strong></span>
+      <span class="barra-info">Sala <strong data-codice-sala>—</strong></span>
     </header>
 
     <form class="modulo modulo-stretto" id="join-form">
@@ -168,7 +168,7 @@
     <header class="barra">
       <button class="marchio" id="btn-back-landing">CineQuorum</button>
       <div class="barra-destra">
-        <span class="barra-info barra-info-sala">Sala <strong id="room-code-value">SERATA-7X2</strong></span>
+        <span class="barra-info barra-info-sala">Sala <strong data-codice-sala>—</strong></span>
         <button class="apri-programma" id="apri-programma" aria-haspopup="dialog" aria-controls="programma">In programma <b id="n-match">0</b></button>
       </div>
     </header>
@@ -225,7 +225,7 @@
 
         <h3 class="programma-sotto">Invita ancora</h3>
         <div class="invito">
-          <input type="text" readonly value="cinequorum.app/s/7x2" aria-label="Link di invito alla stanza" />
+          <input type="text" readonly value="" aria-label="Link di invito alla stanza" />
           <button id="btn-copy-invite">Copia</button>
         </div>
 
@@ -241,7 +241,7 @@
   <main id="view-summary" class="screen">
     <header class="barra">
       <button class="marchio" id="btn-summary-wordmark">CineQuorum</button>
-      <span class="barra-info">Sala <strong>SERATA-7X2</strong> · serata chiusa</span>
+      <span class="barra-info">Sala <strong data-codice-sala>—</strong> · serata chiusa</span>
     </header>
 
     <section class="pagina">
@@ -287,7 +287,6 @@
   <p class="sr" aria-live="polite" id="annuncio"></p>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-  <script src="shared/match.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
