@@ -58,7 +58,7 @@ Questi sono i punti che nella formulazione originale dell'idea erano sottospecif
 - **Esclusione automatica** dei film già visti insieme (da cronologia)
 - **Statistiche di gruppo**: generi più matchati, "gusti" per membro, chi è più selettivo
 - **Modalità mood** oltre ai filtri classici (es. "leggero", "intenso", "da piangere") mappata su combinazioni di generi/parole chiave TMDB
-- **Veto**: esclude il film per tutta la sala, anche se i sì basterebbero. Gli altri non lo sanno e possono ancora votarlo. Chi l'ha messo può ritirarlo con «Riavvolgi» finché è il suo ultimo voto: se i sì bastano già, il match scatta. Un match già scattato resta valido
+- **Veto**: esclude il film per tutta la sala, anche se i sì basterebbero. L'app non lo dice agli altri, che possono ancora votarlo (dopo un rimescolo si può intuire dal numero di votanti). Chi l'ha messo può ritirarlo con «Riavvolgi» finché è il suo ultimo voto: se i sì bastano già, il match scatta. Un match già scattato resta valido
 
 ### Stretch goals
 - PWA installabile (icona su home screen, funziona offline per la UI statica)
