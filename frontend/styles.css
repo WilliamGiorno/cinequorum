@@ -53,6 +53,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .marchio { font: 500 20px/1.1 var(--font); letter-spacing: 0.01em; border: 0; background: none; padding: 0; }
 button.marchio { min-height: 44px; }
+.marchio { display: inline-flex; align-items: center; gap: 0.4em; }
+.marchio::before { content: ""; width: 1.35em; height: 1.35em; background: url("logo.svg") center / contain no-repeat; }
 .barra-info { font-size: 14px; color: var(--tenue); }
 .barra-info strong { color: var(--avorio); font-weight: 500; }
 .barra-destra { display: flex; align-items: center; gap: 14px; }
