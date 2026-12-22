@@ -191,7 +191,7 @@
         <div class="zona-voto" id="zona-voto">
           <p class="stato">
             <span>Servono <strong id="stat-threshold">i sì di più di metà sala</strong></span>
-            <span class="rimasti"><span class="cortesia" id="cortesia" aria-hidden="true"></span><span><strong id="stat-remaining">10</strong> rimasti</span></span>
+            <span class="rimasti"><span class="cortesia" id="cortesia" aria-hidden="true"></span><span><strong id="stat-remaining">–</strong> rimasti</span></span>
           </p>
           <div class="azioni">
             <button class="voto-btn voto-no" id="btn-pass">No</button>
@@ -219,7 +219,7 @@
         <h3 class="programma-sotto">La sala</h3>
         <dl class="righe">
           <div><dt>Tu</dt><dd id="stat-you">Host</dd></div>
-          <div><dt>In sala</dt><dd id="stat-people">4 persone</dd></div>
+          <div><dt>In sala</dt><dd id="stat-people">–</dd></div>
           <div><dt>Servizi</dt><dd id="stat-providers">nessuna preferenza</dd></div>
         </dl>
 
@@ -285,6 +285,7 @@
   </main>
 
   <p class="sr" aria-live="polite" id="annuncio"></p>
+  <p class="avviso" role="status" id="avviso"></p>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script src="shared/mazzo.js"></script>

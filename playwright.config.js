@@ -7,7 +7,8 @@ const PORTA_TMDB = 8831;
 
 module.exports = defineConfig({
   testDir: "test/e2e",
-  workers: 1, // una alla volta: il limite di stanze create (5 al minuto) è per IP
+  fullyParallel: true,
+  workers: 2, // il limite di stanze create (5 al minuto) è per IP: in tutto i test ne creano al massimo 5
   timeout: 40_000,
   expect: { timeout: 10_000 },
   reporter: [["list"]],
