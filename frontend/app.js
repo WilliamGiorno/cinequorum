@@ -677,6 +677,7 @@ function riceviMessaggio(messaggio) {
     state.partecipanti = messaggio.partecipanti;
     state.people = messaggio.partecipanti.length;
     state.deck = messaggio.mazzo.map((film) => daFilmTmdb(film, /** @type {StatoFilm} */ (messaggio.tuoi[String(film.id)] ?? "pending")));
+    sala.ultimo = null; // era un film del mazzo di prima del rientro
     state.matches = [];
     for (const match of messaggio.match) {
       const film = state.deck.find((m) => m.id === match.movieId);
