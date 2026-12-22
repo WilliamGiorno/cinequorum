@@ -8,7 +8,7 @@ const PORTA_TMDB = 8831;
 module.exports = defineConfig({
   testDir: "test/e2e",
   fullyParallel: true,
-  workers: 2,
+  workers: 1, // una partita apre già due browser: di più pesa troppo sulla memoria
   timeout: 40_000,
   expect: { timeout: 10_000 },
   reporter: [["list"]],

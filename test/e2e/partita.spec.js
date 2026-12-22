@@ -125,3 +125,38 @@ test("chi ha finito il mazzo vede arrivare il match degli altri", async ({ brows
   await expect(host.pagina.getByRole("button", { name: "Vedi il riepilogo" })).toBeVisible();
   await chiudi(host, ospite);
 });
+
+test("a mazzo finito senza match lo spareggio dà a tutti lo stesso film", async ({ browser }) => {
+  const { host, ospite } = await salaPerDue(browser, { viewport: { width: 390, height: 844 } }, { reducedMotion: "no-preference" });
+  const film = ["Alien", "Il Grande Lebowski", "Whiplash", "Coco", "Kill Bill", "Harry Potter e i doni della morte - Parte 1"];
+  /** Un sì solo a testa, su film diversi. */
+  const finisci = async ({ pagina }, preferito) => {
+    for (const atteso of film) {
+      await expect(titolo(pagina, atteso)).toBeVisible();
+      await vota(pagina, atteso === preferito ? "Sì" : "No");
+    }
+  };
+  await finisci(host, "Alien");
+  await expect(host.pagina.getByText("Manca ancora 1 persona a finire.")).toBeVisible();
+  await finisci(ospite, "Coco");
+
+  for (const { pagina } of [host, ospite]) {
+    await expect(pagina.getByRole("heading", { name: "Lo spareggio" })).toBeVisible();
+    await expect(pagina.locator(".finalista")).toHaveText([/Alien/, /Coco/]);
+    await expect(pagina.getByRole("button", { name: "Sì", exact: true })).toBeDisabled();
+  }
+  await host.pagina.getByRole("button", { name: "Alien" }).click();
+  await expect(host.pagina.getByRole("button", { name: "Alien" })).toHaveAttribute("aria-pressed", "true");
+  await expect(host.pagina.getByText("Manca ancora 1 persona a scegliere.")).toBeVisible();
+  await ospite.pagina.getByRole("button", { name: "Coco" }).click();
+
+  for (const { pagina } of [host, ospite]) await expect(pagina.locator("#p-voti")).toHaveText("Parità: ha deciso il sorteggio.");
+  const vincitore = await host.pagina.locator("#p-titolo").textContent();
+  await expect(ospite.pagina.locator("#p-titolo")).toHaveText(vincitore ?? "");
+  await host.pagina.getByRole("button", { name: "Riaccendi le luci" }).click();
+  await expect(host.pagina.locator("#match-list")).toContainText("allo spareggio");
+  await host.pagina.getByRole("button", { name: "Vedi il riepilogo" }).click();
+  await expect(host.pagina.locator("#summary-list")).toContainText(vincitore ?? "");
+  expect([...host.errori, ...ospite.errori]).toEqual([]);
+  await chiudi(host, ospite);
+});

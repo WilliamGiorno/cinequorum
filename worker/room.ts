@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { isMatch } from "../frontend/shared/match.js";
-import type { Conteggio, Decisione, FilmTmdb, FiltriStanza, MessaggioClient, MessaggioServer, Modo } from "../tipi/modello";
+import type { Conteggio, Decisione, FilmTmdb, FiltriStanza, MessaggioClient, MessaggioServer, Modo, StatoSpareggio } from "../tipi/modello";
+import { decidiVincitore, scegliFinalisti } from "./spareggio";
 
 /** Quello che la stanza tiene di una creazione: config e mazzo, scritti una volta sola. */
 export interface ConfigurazioneStanza {
@@ -13,6 +14,13 @@ export interface ConfigurazioneStanza {
 interface Partecipante {
   uid: string;
   nome: string;
+}
+
+/** Lo spareggio in corso o finito. `scelte` va dall'uid al film: non esce mai dalla stanza. */
+interface Spareggio {
+  film: number[];
+  scelte: Record<string, number>;
+  esito: { vincitore: number; sorteggio: boolean } | null;
 }
 
 const LIMITE_MESSAGGIO = 2048;
@@ -104,6 +112,23 @@ export class Room extends DurableObject<Env> {
     if (!partecipante) return invia(ws, { tipo: "errore", motivo: "Entra in sala prima di votare." });
     const configurazione = await this.ctx.storage.get<ConfigurazioneStanza>("config");
     if (!configurazione) return;
+    if (dati.tipo === "procedi") {
+      this.avanzaSpareggio(configurazione.mazzo, true);
+      return this.aggiornaTutti();
+    }
+    const spareggio = this.ctx.storage.kv.get<Spareggio>("spareggio");
+    if (dati.tipo === "scelta") {
+      if (!spareggio || spareggio.esito || !spareggio.film.includes(dati.movieId)) {
+        return invia(ws, { tipo: "errore", motivo: "Questa scelta non vale per lo spareggio." });
+      }
+      if (spareggio.scelte[partecipante.uid] === dati.movieId) return;
+      spareggio.scelte[partecipante.uid] = dati.movieId;
+      this.ctx.storage.kv.put("spareggio", spareggio);
+      this.avanzaSpareggio(configurazione.mazzo);
+      return this.aggiornaTutti();
+    }
+    // il mazzo è chiuso finché lo spareggio non decide: niente match a sorpresa
+    if (spareggio && !spareggio.esito) return invia(ws, { tipo: "errore", motivo: "C'è lo spareggio: scegli uno dei film sullo schermo." });
     if (!Number.isSafeInteger(dati.movieId) || !configurazione.mazzo.some((film) => film.id === dati.movieId)) {
       return invia(ws, { tipo: "errore", motivo: "Questo titolo non è nel mazzo." });
     }
@@ -114,7 +139,7 @@ export class Room extends DurableObject<Env> {
         partecipante.uid,
         dati.movieId,
       );
-      return this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(), conteggi: this.conteggi() });
+      return this.aggiornaTutti();
     }
     if (!DECISIONI.includes(dati.decisione)) return invia(ws, { tipo: "errore", motivo: "Decisione non valida." });
 
@@ -131,16 +156,17 @@ export class Room extends DurableObject<Env> {
       dati.decisione,
     );
     this.provaMatch(dati.movieId, configurazione.mode);
-    this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(), conteggi: this.conteggi() });
+    this.avanzaSpareggio(configurazione.mazzo);
+    this.aggiornaTutti();
   }
 
   /** Quando uno esce, la poltrona si libera per gli altri. */
   async webSocketClose(ws: WebSocket): Promise<void> {
-    this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(ws), conteggi: this.conteggi() }, ws);
+    this.aggiornaTutti(ws, true);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(ws), conteggi: this.conteggi() }, ws);
+    this.aggiornaTutti(ws, true);
   }
 
   private troppiMessaggi(ws: WebSocket): boolean {
@@ -171,8 +197,9 @@ export class Room extends DurableObject<Env> {
       conteggi: this.conteggi(),
       match: match.map((riga) => ({ movieId: riga.movie_id, si: riga.si, membri: riga.membri })),
       tuoi: Object.fromEntries(tuoi.map((riga) => [String(riga.movie_id), riga.decision])),
+      spareggio: this.statoSpareggio(configurazione.mazzo.length)?.(partecipante.uid) ?? null,
     });
-    this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(), conteggi: this.conteggi() }, ws);
+    this.aggiornaTutti(ws);
   }
 
   /** Se il titolo ha raggiunto la soglia e non è già un match, lo registra e lo annuncia a tutti. */
@@ -189,6 +216,77 @@ export class Room extends DurableObject<Env> {
     this.inviaATutti({ tipo: "match", movieId, si, membri });
   }
 
+  /**
+   * Chi non ha ancora finito il mazzo o, a spareggio aperto, non ha ancora scelto.
+   * `procedibile` se mancano solo persone uscite: chi c'è può andare avanti senza aspettarle.
+   */
+  private chiManca(film: number, spareggio?: Spareggio, escludi?: WebSocket): { mancano: number; procedibile: boolean } {
+    const presenti = new Set(this.presenti(escludi).keys());
+    const mancanti = this.ctx.storage.sql
+      .exec<{ uid: string; votati: number }>("SELECT uid, (SELECT COUNT(*) FROM votes WHERE votes.uid = members.uid) AS votati FROM members")
+      .toArray()
+      .filter(({ uid, votati }) => (spareggio ? !(uid in spareggio.scelte) : votati < film));
+    const qualcunoHaFatto = !spareggio || Object.keys(spareggio.scelte).length > 0;
+    return { mancano: mancanti.length, procedibile: mancanti.length > 0 && qualcunoHaFatto && !mancanti.some(({ uid }) => presenti.has(uid)) };
+  }
+
+  /**
+   * Apre lo spareggio quando tutti hanno finito il mazzo senza match, e lo chiude quando tutti hanno scelto.
+   * @param senzaChiEUscito chi è in sala ha chiesto di non aspettare le persone uscite
+   */
+  private avanzaSpareggio(mazzo: FilmTmdb[], senzaChiEUscito = false): void {
+    let spareggio = this.ctx.storage.kv.get<Spareggio>("spareggio");
+    if (spareggio?.esito || this.haMatch()) return;
+    const { mancano, procedibile } = this.chiManca(mazzo.length, spareggio);
+    if (mancano > 0 && !(senzaChiEUscito && procedibile)) return;
+
+    if (spareggio) {
+      spareggio.esito = decidiVincitore(Object.values(spareggio.scelte));
+    } else {
+      const voti = this.ctx.storage.sql
+        .exec<{ movieId: number; si: number; veti: number }>(
+          "SELECT movie_id AS movieId, SUM(decision = 'rented') AS si, SUM(decision = 'vetoed') AS veti FROM votes GROUP BY movie_id",
+        )
+        .toArray();
+      const film = scegliFinalisti(mazzo, voti);
+      if (film.length === 0) return;
+      spareggio = { film, scelte: {}, esito: film.length === 1 ? { vincitore: film[0], sorteggio: false } : null }; // uno solo ha già vinto
+    }
+    this.ctx.storage.kv.put("spareggio", spareggio);
+  }
+
+  private haMatch(): boolean {
+    return this.ctx.storage.sql.exec("SELECT 1 FROM matches LIMIT 1").toArray().length > 0;
+  }
+
+  /** Lo stato dello spareggio, da completare con l'uid di chi lo riceve: ognuno vede solo la propria scelta. */
+  private statoSpareggio(film: number, escludi?: WebSocket): ((uid: string) => StatoSpareggio) | null {
+    const spareggio = this.ctx.storage.kv.get<Spareggio>("spareggio");
+    if (spareggio?.esito) {
+      const { esito } = spareggio;
+      return () => ({ fase: "deciso", ...esito });
+    }
+    if (this.haMatch()) return null;
+    const manca = this.chiManca(film, spareggio, escludi);
+    if (spareggio) return (uid) => ({ fase: "scelta", ...manca, film: spareggio.film, tua: spareggio.scelte[uid] ?? null });
+    return () => (manca.mancano === 0 ? { fase: "niente" } : { fase: "attesa", ...manca });
+  }
+
+  /** Chi c'è, i conteggi e lo spareggio, a tutti quelli entrati. `esce`: `escludi` sta lasciando la sala. */
+  private aggiornaTutti(escludi?: WebSocket, esce = false): void {
+    const uscente = esce ? escludi : undefined;
+    const partecipanti = this.nomi(uscente);
+    const conteggi = this.conteggi();
+    const film = this.ctx.storage.kv.get<ConfigurazioneStanza>("config")?.mazzo.length ?? 0;
+    const spareggio = this.statoSpareggio(film, uscente);
+    for (const socket of this.ctx.getWebSockets()) {
+      const partecipante = socket.deserializeAttachment() as Partecipante | null;
+      if (socket !== escludi && partecipante) {
+        invia(socket, { tipo: "aggiornamento", partecipanti, conteggi, spareggio: spareggio?.(partecipante.uid) ?? null });
+      }
+    }
+  }
+
   /** Quanti hanno votato ogni titolo. I sì non si mandano: in due rivelerebbero il voto dell'altro. */
   private conteggi(): Record<string, Conteggio> {
     const righe = this.ctx.storage.sql
@@ -199,13 +297,18 @@ export class Room extends DurableObject<Env> {
 
   /** I nomi delle poltrone occupate, un nome per persona. `escludi` è il socket che sta uscendo. */
   private nomi(escludi?: WebSocket): string[] {
+    return [...this.presenti(escludi).values()];
+  }
+
+  /** Chi è collegato adesso: uid e nome. */
+  private presenti(escludi?: WebSocket): Map<string, string> {
     const persone = new Map<string, string>();
     for (const socket of this.ctx.getWebSockets()) {
       if (socket === escludi) continue;
       const partecipante = socket.deserializeAttachment() as Partecipante | null;
       if (partecipante) persone.set(partecipante.uid, partecipante.nome);
     }
-    return [...persone.values()];
+    return persone;
   }
 
   /** Solo a chi è entrato in sala: una connessione che non ha fatto `join` non riceve niente. */
@@ -232,6 +335,8 @@ function leggiMessaggio(messaggio: string | ArrayBuffer): MessaggioClient | null
   if (dati.tipo === "swipe" && typeof dati.movieId === "number" && typeof dati.decisione === "string") {
     return { tipo: "swipe", movieId: dati.movieId, decisione: dati.decisione as Decisione };
   }
+  if (dati.tipo === "scelta" && typeof dati.movieId === "number") return { tipo: "scelta", movieId: dati.movieId };
+  if (dati.tipo === "procedi") return { tipo: "procedi" };
   if (dati.tipo === "annulla" && typeof dati.movieId === "number") return { tipo: "annulla", movieId: dati.movieId };
   return null;
 }

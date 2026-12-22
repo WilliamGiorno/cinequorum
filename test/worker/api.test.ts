@@ -109,6 +109,37 @@ describe("creazione stanza", () => {
     expect(await risposta.json()).toMatchObject({ deckSize: 2 });
   });
 
+  /** TMDB con `pagine` pagine da 20 film (id da 1000 in su); dalla pagina `guasta` in poi risponde 500. */
+  function simulaPagine(pagine: number, guasta = Infinity) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const pagina = Number(new URL(String(url)).searchParams.get("page"));
+      if (pagina >= guasta) return new Response("errore", { status: 500 });
+      const results = Array.from({ length: 20 }, (_, i) => ({ ...FILM_TMDB[0], id: 1000 + (pagina - 1) * 20 + i }));
+      return new Response(JSON.stringify({ results, total_pages: pagine }));
+    });
+  }
+  const primi = (n: number) => Array.from({ length: n }, (_, i) => 1000 + i);
+
+  it.each([
+    ["niente da escludere: una pagina sola", 5, [], 20, 1],
+    ["qualche escluso: seconda pagina", 5, primi(3), 20, 2],
+    ["risultati finiti: mazzo più corto", 2, primi(25), 15, 2],
+    ["tetto alle pagine", 500, primi(400), 0, 10],
+  ])("riempieIlMazzoFinoA20 (%s)", async (_caso, pagine, exclude, deckSize, chiamate) => {
+    const fetchSpy = simulaPagine(pagine);
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, exclude }));
+    expect(fetchSpy).toHaveBeenCalledTimes(chiamate);
+    if (deckSize === 0) expect(risposta.status).toBe(422);
+    else expect(await risposta.json()).toMatchObject({ deckSize });
+  });
+
+  it("seUnaPaginaSuccessivaFallisceLaStanzaNasceConIFilmTrovati", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    simulaPagine(5, 2);
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, exclude: primi(5) }));
+    expect(await risposta.json()).toMatchObject({ deckSize: 15 });
+  });
+
   it("creaRoomRispondeTmdbNonDisponibile", async () => {
     simulaTmdb(FILM_TMDB, 500);
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.12"));

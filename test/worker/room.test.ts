@@ -431,3 +431,82 @@ describe("voti annullati e veti", () => {
     [ricaricato, membri[1]].forEach((m) => m.chiudi());
   });
 });
+
+describe("spareggio a mazzo finito", () => {
+  type Spareggio = { fase: string; mancano?: number; procedibile?: boolean; film?: number[]; tua?: number | null; vincitore?: number; sorteggio?: boolean };
+  const spareggio = (client: Client) => client.messaggi.filter((m) => "spareggio" in m).at(-1)?.spareggio as Spareggio | null;
+  const attendiFase = (client: Client, fase: string) => vi.waitFor(() => expect(spareggio(client)?.fase).toBe(fase));
+  /** Vota i due film del mazzo: 201 e poi 202. */
+  function votaTutto(client: Client, ...decisioni: string[]): void {
+    decisioni.forEach((decisione, i) => client.invia({ tipo: "swipe", movieId: 201 + i, decisione }));
+  }
+
+  it.each(["maggioranza", "unanimita"])("parteQuandoTuttiHannoFinitoEDaLoStessoEsitoATutti (%s)", async (mode) => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(mode), 2);
+    votaTutto(anna, "rented", "passed");
+    await vi.waitFor(() => expect(spareggio(anna)).toEqual({ fase: "attesa", mancano: 1, procedibile: false }));
+    anna.invia({ tipo: "procedi" }); // Bruno è in sala: non si può saltarlo
+    votaTutto(bruno, "passed", "rented");
+    await vi.waitFor(() => expect(spareggio(anna)).toEqual({ fase: "scelta", mancano: 2, procedibile: false, film: [201, 202], tua: null }));
+
+    anna.invia({ tipo: "swipe", movieId: 202, decisione: "rented" });
+    expect(await anna.attendiTipo("errore"), "il mazzo è chiuso").toMatchObject({ motivo: expect.stringContaining("spareggio") });
+    anna.invia({ tipo: "scelta", movieId: 201 });
+    await vi.waitFor(() => expect(spareggio(anna)).toMatchObject({ mancano: 1, tua: 201 }));
+    expect(spareggio(bruno), "la scelta di Anna resta sua").toMatchObject({ mancano: 1, tua: null });
+    expect(JSON.stringify(bruno.messaggi)).not.toContain("uid-membro");
+
+    bruno.invia({ tipo: "scelta", movieId: 202 });
+    await attendiFase(anna, "deciso");
+    await attendiFase(bruno, "deciso");
+    expect(spareggio(anna)).toEqual(spareggio(bruno));
+    expect(spareggio(anna)).toMatchObject({ sorteggio: true });
+    expect([201, 202]).toContain(spareggio(anna)?.vincitore);
+    expect(haMatch(anna)).toBe(false);
+  });
+
+  it("unSoloFilmConUnSiVinceSubito", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    votaTutto(anna, "rented", "passed");
+    votaTutto(bruno, "passed", "passed");
+    await attendiFase(anna, "deciso");
+    expect(spareggio(anna)).toEqual({ fase: "deciso", vincitore: 201, sorteggio: false });
+  });
+
+  it("senzaSiValidiNonCeSpareggio", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    votaTutto(anna, "rented", "passed");
+    votaTutto(bruno, "vetoed", "passed");
+    await attendiFase(anna, "niente");
+  });
+
+  it("conUnMatchNonCeSpareggio", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    votaTutto(anna, "rented", "rented");
+    votaTutto(bruno, "rented", "passed");
+    await anna.attendi((m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, { votanti: number }>)["202"]?.votanti === 2);
+    expect(spareggio(anna)).toBeNull();
+  });
+
+  it("chiEUscitoNonBloccaNeIlMazzoNeLaSceltaEChiRientraRitrovaLaSua", async () => {
+    const roomId = await creaStanza();
+    const [anna, bruno, carla] = await faiEntrare(roomId, 3);
+    carla.chiudi();
+    votaTutto(anna, "rented", "passed");
+    votaTutto(bruno, "passed", "rented");
+    await vi.waitFor(() => expect(spareggio(anna)).toEqual({ fase: "attesa", mancano: 1, procedibile: true }));
+    anna.invia({ tipo: "procedi" });
+    await attendiFase(bruno, "scelta");
+
+    anna.invia({ tipo: "scelta", movieId: 201 });
+    await vi.waitFor(() => expect(spareggio(anna)?.tua).toBe(201));
+    anna.chiudi();
+    const [annaTornata] = await faiEntrare(roomId, 1);
+    expect(spareggio(annaTornata)).toMatchObject({ fase: "scelta", tua: 201 });
+    bruno.invia({ tipo: "scelta", movieId: 201 });
+    await vi.waitFor(() => expect(spareggio(bruno)).toMatchObject({ mancano: 1, procedibile: true }));
+    bruno.invia({ tipo: "procedi" });
+    await attendiFase(annaTornata, "deciso");
+    expect(spareggio(annaTornata)).toEqual({ fase: "deciso", vincitore: 201, sorteggio: false });
+  });
+});

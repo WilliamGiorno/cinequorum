@@ -17,6 +17,9 @@ export const PROVIDER_TMDB: Record<string, number> = {
   NOW: 39,
 };
 
+const FILM_NEL_MAZZO = 20;
+const MAX_PAGINE = 10; // 200 film guardati: oltre, l'host aspetterebbe troppo
+
 const TAG_PER_GENERE_TMDB = Object.fromEntries(Object.entries(GENERI_TMDB).map(([tag, id]) => [id, tag]));
 
 /** Il fallimento di una chiamata a TMDB: la stanza non si crea, il mazzo non è stato generato. */
@@ -24,7 +27,7 @@ export class ErroreTmdb extends Error {}
 
 /**
  * Il mazzo di una stanza: TMDB `discover/movie` coi filtri dell'host, come prima della migrazione.
- * I titoli già visti insieme (`esclusi`) si tolgono prima del taglio a 20.
+ * I titoli già visti insieme (`esclusi`) si tolgono; se ne restano meno di 20 si pesca nelle pagine successive.
  */
 export async function cercaMazzo(
   filtri: Pick<FiltriStanza, "genres" | "providers" | "yearFrom" | "yearTo">,
@@ -49,24 +52,28 @@ export async function cercaMazzo(
     parametri.set("watch_region", "IT");
   }
 
-  let corpo: TmdbDiscover;
-  try {
-    const risposta = await fetch(`${baseUrl}/discover/movie?${parametri}`, {
-      // il token sta nell'header, non nell'indirizzo: gli indirizzi finiscono in log e tracce
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
-    corpo = (await risposta.json()) as TmdbDiscover;
-  } catch (errore) {
-    if (errore instanceof ErroreTmdb) throw errore;
-    throw new ErroreTmdb(`TMDB non raggiungibile: ${errore}`);
+  const visti = new Set(esclusi); // anche i film già presi: TMDB può ripetere un titolo da una pagina all'altra
+  const film: TmdbFilm[] = [];
+  const scadenza = AbortSignal.timeout(10_000); // per tutte le pagine insieme
+  for (let pagina = 1; pagina <= MAX_PAGINE && film.length < FILM_NEL_MAZZO; pagina++) {
+    parametri.set("page", String(pagina));
+    let corpo: TmdbDiscover;
+    try {
+      corpo = await leggiPagina(`${baseUrl}/discover/movie?${parametri}`, token, scadenza);
+    } catch (errore) {
+      if (film.length === 0) throw errore;
+      console.error(`Mazzo più corto, pagina ${pagina}: ${errore}`);
+      break; // meglio un mazzo corto di nessuna stanza
+    }
+    for (const trovato of corpo.results ?? []) {
+      if (!visti.has(trovato.id)) film.push(trovato);
+      visti.add(trovato.id);
+    }
+    if (pagina >= (corpo.total_pages ?? 1)) break;
   }
-  const escludi = new Set(esclusi);
 
-  return (corpo.results ?? [])
-    .filter((film) => !escludi.has(film.id))
-    .slice(0, 20)
+  return film
+    .slice(0, FILM_NEL_MAZZO)
     .map((film) => ({
       id: film.id,
       title: film.title,
@@ -79,16 +86,31 @@ export async function cercaMazzo(
     }));
 }
 
+async function leggiPagina(indirizzo: string, token: string, signal: AbortSignal): Promise<TmdbDiscover> {
+  try {
+    // il token sta nell'header, non nell'indirizzo: gli indirizzi finiscono in log e tracce
+    const risposta = await fetch(indirizzo, { headers: { authorization: `Bearer ${token}` }, signal });
+    if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
+    return (await risposta.json()) as TmdbDiscover;
+  } catch (errore) {
+    if (errore instanceof ErroreTmdb) throw errore;
+    throw new ErroreTmdb(`TMDB non raggiungibile: ${errore}`);
+  }
+}
+
 /** La parte della risposta di TMDB `discover/movie` che usiamo. */
 interface TmdbDiscover {
-  results?: Array<{
-    id: number;
-    title: string;
-    overview: string;
-    poster_path: string | null;
-    release_date?: string;
-    genre_ids: number[];
-    vote_average: number;
-    vote_count: number;
-  }>;
+  results?: TmdbFilm[];
+  total_pages?: number;
+}
+
+interface TmdbFilm {
+  id: number;
+  title: string;
+  overview: string;
+  poster_path: string | null;
+  release_date?: string;
+  genre_ids: number[];
+  vote_average: number;
+  vote_count: number;
 }
