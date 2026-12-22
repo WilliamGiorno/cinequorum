@@ -450,7 +450,6 @@ describe("spareggio a mazzo finito", () => {
     await vi.waitFor(() => expect(spareggio(anna)).toEqual({ fase: "scelta", mancano: 2, procedibile: false, film: [201, 202], tua: null }));
 
     anna.invia({ tipo: "swipe", movieId: 202, decisione: "rented" });
-    expect(await anna.attendiTipo("errore"), "il mazzo è chiuso").toMatchObject({ motivo: expect.stringContaining("spareggio") });
     anna.invia({ tipo: "scelta", movieId: 201 });
     await vi.waitFor(() => expect(spareggio(anna)).toMatchObject({ mancano: 1, tua: 201 }));
     expect(spareggio(bruno), "la scelta di Anna resta sua").toMatchObject({ mancano: 1, tua: null });
@@ -462,7 +461,33 @@ describe("spareggio a mazzo finito", () => {
     expect(spareggio(anna)).toEqual(spareggio(bruno));
     expect(spareggio(anna)).toMatchObject({ sorteggio: true });
     expect([201, 202]).toContain(spareggio(anna)?.vincitore);
-    expect(haMatch(anna)).toBe(false);
+    expect(haMatch(anna), "il sì arrivato a mazzo chiuso non conta").toBe(false);
+    bruno.invia({ tipo: "scelta", movieId: 201 }); // doppio tocco
+    bruno.inviaTesto("null");
+    await bruno.attendiTipo("errore");
+    expect(bruno.messaggi.filter((m) => m.tipo === "errore")).toHaveLength(1);
+  });
+
+  it("chiRimescolaDeveRifinireIlMazzoPrimaDelloSpareggio", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    votaTutto(anna, "passed", "vetoed");
+    votaTutto(bruno, "passed", "passed");
+    await attendiFase(anna, "niente");
+    bruno.invia({ tipo: "rimescola" });
+    await vi.waitFor(() => expect(spareggio(anna)).toMatchObject({ fase: "attesa", mancano: 1 }));
+    anna.invia({ tipo: "rimescola" }); // il veto resta: le manca solo il 201
+    await vi.waitFor(() => expect(spareggio(anna)).toMatchObject({ mancano: 2 }));
+    anna.invia({ tipo: "swipe", movieId: 201, decisione: "rented" });
+    await vi.waitFor(() => expect(spareggio(bruno)).toMatchObject({ fase: "attesa", mancano: 1 }));
+    votaTutto(bruno, "passed", "passed");
+    await attendiFase(bruno, "deciso");
+  });
+
+  it("seMancaSoloChiEUscitoESenzaFilmInGaraLoDice", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    bruno.chiudi();
+    votaTutto(anna, "passed", "passed");
+    await attendiFase(anna, "niente");
   });
 
   it("unSoloFilmConUnSiVinceSubito", async () => {

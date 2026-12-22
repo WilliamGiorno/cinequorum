@@ -118,7 +118,8 @@ export class Room extends DurableObject<Env> {
     }
     const spareggio = this.ctx.storage.kv.get<Spareggio>("spareggio");
     if (dati.tipo === "scelta") {
-      if (!spareggio || spareggio.esito || !spareggio.film.includes(dati.movieId)) {
+      if (spareggio?.esito) return; // un secondo tocco arrivato a cose fatte
+      if (!spareggio || !spareggio.film.includes(dati.movieId)) {
         return invia(ws, { tipo: "errore", motivo: "Questa scelta non vale per lo spareggio." });
       }
       if (spareggio.scelte[partecipante.uid] === dati.movieId) return;
@@ -128,7 +129,14 @@ export class Room extends DurableObject<Env> {
       return this.aggiornaTutti();
     }
     // il mazzo è chiuso finché lo spareggio non decide: niente match a sorpresa
-    if (spareggio && !spareggio.esito) return invia(ws, { tipo: "errore", motivo: "C'è lo spareggio: scegli uno dei film sullo schermo." });
+    if (spareggio && !spareggio.esito) return;
+    if (dati.tipo === "rimescola") {
+      this.ctx.storage.sql.exec(
+        "DELETE FROM votes WHERE uid = ? AND decision != 'vetoed' AND movie_id NOT IN (SELECT movie_id FROM matches)",
+        partecipante.uid,
+      );
+      return this.aggiornaTutti();
+    }
     if (!Number.isSafeInteger(dati.movieId) || !configurazione.mazzo.some((film) => film.id === dati.movieId)) {
       return invia(ws, { tipo: "errore", motivo: "Questo titolo non è nel mazzo." });
     }
@@ -197,7 +205,7 @@ export class Room extends DurableObject<Env> {
       conteggi: this.conteggi(),
       match: match.map((riga) => ({ movieId: riga.movie_id, si: riga.si, membri: riga.membri })),
       tuoi: Object.fromEntries(tuoi.map((riga) => [String(riga.movie_id), riga.decision])),
-      spareggio: this.statoSpareggio(configurazione.mazzo.length)?.(partecipante.uid) ?? null,
+      spareggio: this.statoSpareggio(configurazione.mazzo)?.(partecipante.uid) ?? null,
     });
     this.aggiornaTutti(ws);
   }
@@ -243,16 +251,20 @@ export class Room extends DurableObject<Env> {
     if (spareggio) {
       spareggio.esito = decidiVincitore(Object.values(spareggio.scelte));
     } else {
-      const voti = this.ctx.storage.sql
-        .exec<{ movieId: number; si: number; veti: number }>(
-          "SELECT movie_id AS movieId, SUM(decision = 'rented') AS si, SUM(decision = 'vetoed') AS veti FROM votes GROUP BY movie_id",
-        )
-        .toArray();
-      const film = scegliFinalisti(mazzo, voti);
+      const film = this.finalisti(mazzo);
       if (film.length === 0) return;
       spareggio = { film, scelte: {}, esito: film.length === 1 ? { vincitore: film[0], sorteggio: false } : null }; // uno solo ha già vinto
     }
     this.ctx.storage.kv.put("spareggio", spareggio);
+  }
+
+  private finalisti(mazzo: FilmTmdb[]): number[] {
+    const voti = this.ctx.storage.sql
+      .exec<{ movieId: number; si: number; veti: number }>(
+        "SELECT movie_id AS movieId, SUM(decision = 'rented') AS si, SUM(decision = 'vetoed') AS veti FROM votes GROUP BY movie_id",
+      )
+      .toArray();
+    return scegliFinalisti(mazzo, voti);
   }
 
   private haMatch(): boolean {
@@ -260,16 +272,18 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Lo stato dello spareggio, da completare con l'uid di chi lo riceve: ognuno vede solo la propria scelta. */
-  private statoSpareggio(film: number, escludi?: WebSocket): ((uid: string) => StatoSpareggio) | null {
+  private statoSpareggio(mazzo: FilmTmdb[], escludi?: WebSocket): ((uid: string) => StatoSpareggio) | null {
     const spareggio = this.ctx.storage.kv.get<Spareggio>("spareggio");
     if (spareggio?.esito) {
       const { esito } = spareggio;
       return () => ({ fase: "deciso", ...esito });
     }
     if (this.haMatch()) return null;
-    const manca = this.chiManca(film, spareggio, escludi);
+    const manca = this.chiManca(mazzo.length, spareggio, escludi);
     if (spareggio) return (uid) => ({ fase: "scelta", ...manca, film: spareggio.film, tua: spareggio.scelte[uid] ?? null });
-    return () => (manca.mancano === 0 ? { fase: "niente" } : { fase: "attesa", ...manca });
+    // se manca solo chi è uscito e non c'è un film in gara, andare avanti senza non servirebbe
+    const niente = manca.mancano === 0 || (manca.procedibile && this.finalisti(mazzo).length === 0);
+    return () => (niente ? { fase: "niente" } : { fase: "attesa", ...manca });
   }
 
   /** Chi c'è, i conteggi e lo spareggio, a tutti quelli entrati. `esce`: `escludi` sta lasciando la sala. */
@@ -277,8 +291,8 @@ export class Room extends DurableObject<Env> {
     const uscente = esce ? escludi : undefined;
     const partecipanti = this.nomi(uscente);
     const conteggi = this.conteggi();
-    const film = this.ctx.storage.kv.get<ConfigurazioneStanza>("config")?.mazzo.length ?? 0;
-    const spareggio = this.statoSpareggio(film, uscente);
+    const mazzo = this.ctx.storage.kv.get<ConfigurazioneStanza>("config")?.mazzo ?? [];
+    const spareggio = this.statoSpareggio(mazzo, uscente);
     for (const socket of this.ctx.getWebSockets()) {
       const partecipante = socket.deserializeAttachment() as Partecipante | null;
       if (socket !== escludi && partecipante) {
@@ -336,7 +350,7 @@ function leggiMessaggio(messaggio: string | ArrayBuffer): MessaggioClient | null
     return { tipo: "swipe", movieId: dati.movieId, decisione: dati.decisione as Decisione };
   }
   if (dati.tipo === "scelta" && typeof dati.movieId === "number") return { tipo: "scelta", movieId: dati.movieId };
-  if (dati.tipo === "procedi") return { tipo: "procedi" };
+  if (dati.tipo === "procedi" || dati.tipo === "rimescola") return { tipo: dati.tipo };
   if (dati.tipo === "annulla" && typeof dati.movieId === "number") return { tipo: "annulla", movieId: dati.movieId };
   return null;
 }

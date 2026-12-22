@@ -380,9 +380,10 @@ button.marchio { min-height: 44px; }
 .finalista[aria-pressed="true"] .finalista-schermo { box-shadow: 0 0 0 3px var(--ambra); }
 .finalisti.scelto .finalista:not([aria-pressed="true"]) { opacity: 0.45; }
 .spareggio-attesa {
-  grid-row: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
   min-height: 44px; font-size: 15px; color: var(--tenue);
 }
+.spareggio > .spareggio-attesa { grid-row: 4; }
 .spareggio-attesa .btn { min-height: 44px; padding: 0 18px; font-size: 15px; background: #2F3954; }
 /* a mazzo chiuso i comandi di voto non servono; il posto resta, così la sala non salta */
 .schermo:has(#spareggio:not([hidden])) ~ .piede .zona-voto { visibility: hidden; }
@@ -434,7 +435,9 @@ button.marchio { min-height: 44px; }
 .riavvolgi:disabled svg { color: inherit; opacity: 0.5; }
 .voto-btn:disabled, .veto:disabled { opacity: 0.35; cursor: default; }
 .voto-btn:not(:disabled):active, .minore:not(:disabled):active { transform: scale(0.96); }
-@media (max-width: 350px) { .minore svg { display: none; } }
+@media (max-width: 350px) {
+  .minore svg, .screen-sala .marchio::before { display: none; }
+}
 /* telefono di traverso: i quattro comandi su una riga, lo spazio va allo schermo */
 @media (max-height: 480px) and (orientation: landscape) {
   .zona-voto { grid-template-columns: 1fr 1fr; }

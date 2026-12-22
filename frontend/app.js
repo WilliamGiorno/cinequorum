@@ -281,6 +281,7 @@ function initCreateRoomForm() {
       if (!risposta.ok) throw new Error(esito.errore ?? "Non riesco a creare la stanza: riprova.");
       state.roomId = esito.roomId;
       state.participantName = "Host";
+      state.spareggio = null;
       history.replaceState(null, "", `?stanza=${esito.roomId}`);
       nota.textContent = "";
       showScreen("view-room");
@@ -733,6 +734,7 @@ function mostraStanzaAssente() {
   clearTimeout(sala.timerRete);
   avvisa("");
   togliCard();
+  $("#spareggio").hidden = true;
   const fine = $("#fine");
   fine.innerHTML = `
     <h2>Questa sala non esiste</h2>
@@ -762,10 +764,8 @@ function riceviMessaggio(messaggio) {
     state.conteggi = messaggio.conteggi;
     state.partecipanti = messaggio.partecipanti;
     state.people = messaggio.partecipanti.length;
-    // dopo una riconnessione il mazzo rimescolato resta com'era: il server ricorda ancora i voti del primo giro
-    const locale = sala.rimescolata === state.roomId ? state.deck : [];
-    const daRivotare = new Set(locale.filter((film) => film.status === "pending").map((film) => film.id));
-    state.deck = messaggio.mazzo.map((film) => daFilmTmdb(film, daRivotare.has(film.id) ? "pending" : messaggio.tuoi[String(film.id)] ?? "pending"));
+    const locale = sala.rimescolata === state.roomId ? state.deck : []; // l'ordine rimescolato è solo nostro
+    state.deck = messaggio.mazzo.map((film) => daFilmTmdb(film, messaggio.tuoi[String(film.id)] ?? "pending"));
     if (locale.length > 0) {
       const posto = new Map(locale.map((film, i) => [film.id, i]));
       state.deck.sort((a, b) => (posto.get(a.id) ?? 0) - (posto.get(b.id) ?? 0));
@@ -774,6 +774,7 @@ function riceviMessaggio(messaggio) {
     sala.tentativi = 0;
     schermo.inert = false;
     avvisa("");
+    const fasePrima = state.spareggio?.fase;
     state.spareggio = messaggio.spareggio;
     sala.ultimo = null; // era un film del mazzo di prima del rientro
     state.matches = [];
@@ -784,7 +785,7 @@ function riceviMessaggio(messaggio) {
         state.matches.push(film);
       }
     }
-    aggiungiVincitore();
+    const vincitore = aggiungiVincitore();
     $("#cortesia").innerHTML = state.deck.length <= 12 ? "<i></i>".repeat(state.deck.length) : "";
     $("#stat-people").textContent = `${state.people} persone`;
     $("#stat-threshold").textContent = state.filters.mode === "unanimita" ? "i sì di tutti" : "i sì di più di metà sala";
@@ -794,6 +795,8 @@ function riceviMessaggio(messaggio) {
     saveHistorySession(); // i match scattati mentre non c'eri
     const el = monta();
     if (!sala.matchAperto) entra(el); // a luci spente la card aspetta dietro la proiezione
+    // lo aspettavamo ed è stato deciso mentre eravamo scollegati
+    if (vincitore && (fasePrima === "attesa" || fasePrima === "scelta")) proiettaVincitore(vincitore, fasePrima === "scelta");
     return;
   }
   if (messaggio.tipo === "aggiornamento") {
@@ -862,21 +865,30 @@ function aggiungiVincitore() {
   return film;
 }
 
+/**
+ * @param {FilmMazzo} film
+ * @param {boolean} conScelta si è scelto fra più film, non ne era rimasto uno solo
+ */
+function proiettaVincitore(film, conScelta) {
+  clearTimeout(sala.timerFine);
+  sala.fineInSospeso = pendenti().length === 0;
+  const sorteggio = state.spareggio?.fase === "deciso" && state.spareggio.sorteggio;
+  const come = sorteggio ? "Parità: ha deciso il sorteggio." : conScelta ? "Il più scelto allo spareggio." : "Il film dello spareggio.";
+  apriMatch(film, come, "È in programma. Buona visione.");
+}
+
 /** @param {StatoSpareggio | null} nuovo */
 function riceviSpareggio(nuovo) {
   if (JSON.stringify(nuovo) === JSON.stringify(state.spareggio)) return;
   const eraAperto = spareggioAperto();
   state.spareggio = nuovo;
   const vincitore = aggiungiVincitore();
-  if (nuovo?.fase === "deciso" && vincitore) {
-    clearTimeout(sala.timerFine);
+  if (vincitore) {
     sala.ultimo = null;
     renderMatches();
     saveHistorySession();
     updateStats();
-    sala.fineInSospeso = pendenti().length === 0;
-    const come = nuovo.sorteggio ? "Parità: ha deciso il sorteggio." : eraAperto ? "Il più scelto allo spareggio." : "L'unico film rimasto in gara.";
-    apriMatch(vincitore, come, "È in programma. Buona visione.");
+    proiettaVincitore(vincitore, eraAperto);
   } else if (spareggioAperto()) {
     if (eraAperto) return renderSpareggio();
     clearTimeout(sala.timerFine);
@@ -1021,6 +1033,7 @@ function openNewDeck() {
   // i match restano validi e i titoli vietati restano fuori: tutti gli altri tornano in gioco
   CQMazzo.rimescolabili(state.deck, state.matches).forEach((m) => { m.status = "pending"; });
 
+  invia({ tipo: "rimescola" });
   shuffleDeck();
   sala.rimescolata = state.roomId;
   sala.ultimo = null;
@@ -1123,7 +1136,7 @@ function chiudiMatch(subito = false) {
     .to("#luci", { opacity: 0, duration: 0.8, ease: "power2.out" }, 0)
     .to("#fila", { filter: "brightness(1)", duration: 0.8, ease: "power2.out" }, 0)
     .to([pro, zonaMatch], { opacity: 0, duration: 0.3, ease: "power1.out" }, 0)
-    .to(card, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.2)
+    .to(card.filter((c) => c.id !== "spareggio"), { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.2)
     .to(zonaVoto, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.25);
 }
 

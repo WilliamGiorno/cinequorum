@@ -73,6 +73,8 @@ export type MessaggioClient =
   | { tipo: "join"; uid: string; nome: string }
   | { tipo: "swipe"; movieId: number; decisione: Decisione }
   | { tipo: "annulla"; movieId: number }
+  /** Ritira i propri voti, tranne i veti e i film già vinti: il mazzo si rivota. */
+  | { tipo: "rimescola" }
   | { tipo: "scelta"; movieId: number }
   | { tipo: "procedi" };
 
