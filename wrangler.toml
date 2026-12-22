@@ -7,6 +7,10 @@ workers_dev = false
 # The site is served on its own subdomain; the rest of williamgiorno.dev is someone else's Worker.
 routes = [{ pattern = "cinequorum.williamgiorno.dev", custom_domain = true }]
 
+# GSAP is served from our own domain but never committed: its licence is not MIT (see README).
+[build]
+command = "cp node_modules/gsap/dist/gsap.min.js frontend/gsap.min.js"
+
 [observability]
 enabled = true
 

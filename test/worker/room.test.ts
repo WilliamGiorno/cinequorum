@@ -1,4 +1,5 @@
-import { exports } from "cloudflare:workers";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const FILM_TMDB = [
@@ -103,6 +104,52 @@ afterEach(() => {
 });
 
 describe("stanza in tempo reale", () => {
+  it("salaPienaRifiutaIlVentunesimoMaFaRientrareChiCEra", async () => {
+    const roomId = await creaStanza();
+    const membri = await faiEntrare(roomId, 20);
+    const inPiu = await collegaClient(roomId);
+    inPiu.invia({ tipo: "join", uid: "uid-membro-20", nome: "Uno di troppo" });
+    expect(await inPiu.attendiTipo("errore")).toMatchObject({ motivo: expect.stringContaining("piena") });
+    membri[0].chiudi();
+    await faiEntrare(roomId, 1);
+  });
+
+  it("troppeConnessioniVengonoRifiutate", async () => {
+    const roomId = await creaStanza();
+    for (let i = 0; i < 40; i++) await collegaClient(roomId);
+    const risposta = await exports.default.fetch(
+      new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
+    );
+    expect(risposta.status).toBe(503);
+  });
+
+  it("chiMandaTroppiMessaggiVieneScollegato", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza("unanimita"), 2);
+    for (let i = 0; i < 61; i++) bruno.inviaTesto("null");
+    await anna.attendi((m) => m.tipo === "aggiornamento" && (m.partecipanti as string[]).length === 1, anna.messaggi.length);
+  });
+
+  it("unAltroSitoNonPuoCollegarsi", async () => {
+    const roomId = await creaStanza();
+    const daSito = (origin: string) =>
+      exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket", origin } }));
+    expect((await daSito("https://altro.test")).status).toBe(403);
+    expect((await daSito("https://cinequorum.test")).status).toBe(101);
+  });
+
+  it("stanzaScadutaSiCancellaSoloQuandoEVuota", async () => {
+    const roomId = await creaStanza();
+    const stanza = env.ROOM.get(env.ROOM.idFromString(roomId));
+    const [anna] = await faiEntrare(roomId, 1);
+    const esiste = async () => (await exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`))).status !== 404;
+    expect(await runDurableObjectAlarm(stanza)).toBe(true);
+    expect(await esiste(), "c'è ancora Anna").toBe(true);
+    anna.chiudi();
+    await vi.waitFor(() => runInDurableObject(stanza, (_, ctx) => expect(ctx.getWebSockets()).toHaveLength(0)));
+    expect(await runDurableObjectAlarm(stanza)).toBe(true);
+    expect(await esiste()).toBe(false);
+  });
+
   it("messaggioNullRiceveUnErrore", async () => {
     const anna = await collegaClient(await creaStanza());
     anna.inviaTesto("null");

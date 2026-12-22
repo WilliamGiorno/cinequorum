@@ -114,3 +114,4 @@ Utili da studiare per pattern UI/architetturali già validati:
 - Sviluppo locale e deploy su Cloudflare: vedi [SETUP.md](SETUP.md).
 - Attribuzione: questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB. La stessa nota è in fondo alla sala e al riepilogo.
 - Licenza: MIT, vedi [LICENSE](LICENSE).
+- Fuori dalla MIT: [GSAP](https://gsap.com/community/standard-license/) (licenza gratuita «no charge» di Webflow, si installa da npm e non è nel repo), il carattere [Jost](https://fonts.google.com/specimen/Jost) (SIL Open Font License, da Google Fonts), dati e locandine di TMDB.

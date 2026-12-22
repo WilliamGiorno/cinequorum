@@ -1,6 +1,7 @@
 // Passi comuni dei test nel browser: ogni giocatore ha un contesto isolato, quindi un'identità sua.
 const { expect } = require("@playwright/test");
 
+const byte = () => Math.floor(Math.random() * 256);
 const RISORSE_ESTERNE = /fonts\.(googleapis|gstatic)\.com|image\.tmdb\.org/; // dipendono dalla rete, non dall'app
 
 /** @param {import("@playwright/test").Browser} browser */
@@ -18,6 +19,8 @@ async function apriGiocatore(browser, opzioni = {}) {
 
 /** Home → crea stanza → sala. Ritorna il link di invito. */
 async function creaStanza({ pagina }) {
+  // in locale ogni stanza arriva da un indirizzo diverso: il limite di 5 al minuto resta salvato tra un giro e l'altro
+  await pagina.route("**/api/rooms", (rotta) => rotta.continue({ headers: { ...rotta.request().headers(), "cf-connecting-ip": `10.${byte()}.${byte()}.${byte()}` } }));
   await pagina.goto("/");
   await pagina.getByRole("button", { name: "Apri una stanza" }).click();
   await pagina.getByRole("button", { name: "Apri la stanza" }).click();

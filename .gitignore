@@ -9,3 +9,4 @@ skills-lock.json
 .env.local
 .impeccable/
 test-results/
+frontend/gsap.min.js
