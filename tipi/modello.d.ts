@@ -4,7 +4,7 @@
 /** Come si decide un match: i sì di più della metà dei membri della stanza, oppure di tutti. */
 export type Modo = "maggioranza" | "unanimita";
 
-/** Il voto su un titolo. "rented" è sì, "passed" è no, "vetoed" è un no che non torna rimescolando. */
+/** Il voto su un titolo. "rented" è sì, "passed" è no, "vetoed" lo esclude per tutta la sala. */
 export type Decisione = "rented" | "passed" | "vetoed";
 
 /** I filtri scelti dall'host quando crea la stanza. */
@@ -40,7 +40,21 @@ export interface FilmMazzo extends FilmTmdb {
   genre: string;
   status: StatoFilm;
   voteCount?: number;
+  /** Scelto allo spareggio, non con un match. */
+  spareggio?: boolean;
 }
+
+/**
+ * A che punto è lo spareggio, per chi lo riceve. C'è solo se non è scattato nessun match.
+ * Non dice mai chi ha scelto cosa né quanti sì ha un film.
+ */
+export type StatoSpareggio =
+  /** Qualcuno deve finire il mazzo, o scegliere. `procedibile`: mancano solo persone uscite, si può andare avanti senza. */
+  | { fase: "attesa"; mancano: number; procedibile: boolean }
+  | { fase: "scelta"; mancano: number; procedibile: boolean; film: number[]; tua: number | null }
+  | { fase: "deciso"; vincitore: number; sorteggio: boolean }
+  /** Tutti hanno finito, ma nessun film ha un sì senza veti. */
+  | { fase: "niente" };
 
 /** Conteggio di un titolo: solo quanti hanno votato. I sì si scoprono con il match. */
 export interface Conteggio {
@@ -58,7 +72,11 @@ export interface Match {
 export type MessaggioClient =
   | { tipo: "join"; uid: string; nome: string }
   | { tipo: "swipe"; movieId: number; decisione: Decisione }
-  | { tipo: "annulla"; movieId: number };
+  | { tipo: "annulla"; movieId: number }
+  /** Ritira i propri voti, tranne i veti e i film già vinti: il mazzo si rivota. */
+  | { tipo: "rimescola" }
+  | { tipo: "scelta"; movieId: number }
+  | { tipo: "procedi" };
 
 /** Messaggi dalla stanza al client (WebSocket). */
 export type MessaggioServer =
@@ -72,7 +90,8 @@ export type MessaggioServer =
       match: Match[];
       /** I voti di questo client soltanto: mai quelli degli altri. */
       tuoi: Record<string, Decisione>;
+      spareggio: StatoSpareggio | null;
     }
-  | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio> }
+  | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio>; spareggio: StatoSpareggio | null }
   | { tipo: "match"; movieId: number; si: number; membri: number }
   | { tipo: "errore"; motivo: string };

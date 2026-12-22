@@ -353,6 +353,48 @@ button.marchio { min-height: 44px; }
 .fine-azioni { display: grid; gap: 10px; margin-top: 8px; justify-items: center; }
 .fine .btn-secondario { background: #2F3954; }
 
+/* Lo spareggio: tre schermi piccoli al posto di quello grande, tutti uguali perché la classifica non si dice. */
+.spareggio {
+  position: absolute; inset: 0; margin: auto; max-width: 620px; z-index: 4;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; justify-items: center; align-content: center; gap: 8px; text-align: center;
+}
+.spareggio h2 { font: 300 clamp(28px, 9cqh, 44px)/1.05 var(--font); letter-spacing: -0.02em; }
+.spareggio > p { color: var(--tenue); max-width: 36ch; line-height: 1.35; }
+.finalisti { display: flex; justify-content: center; gap: 12px; width: 100%; min-height: 0; margin-top: 8px;
+  grid-row: 3; align-self: center; height: 100%; max-height: min(340px, calc((100cqw - 24px) / 2 + 46px)); /* tre locandine 2:3 e il titolo */
+}
+.finalista {
+  flex: 0 1 190px; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; padding: 0;
+  border: 0; background: none; transition: opacity 240ms ease-out, transform 160ms var(--uscita);
+}
+.finalista:active { transform: scale(0.97); }
+.finalista-schermo {
+  position: relative; display: block; min-height: 0; border-radius: 6px; overflow: hidden;
+  background: linear-gradient(180deg, var(--a), var(--b)); transition: box-shadow 160ms ease-out;
+}
+.finalista-schermo :is(.poster, .forma) { height: 100%; object-position: center; }
+.finalista-titolo {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  min-height: 2.4em; font: 500 15px/1.2 var(--font);
+}
+.finalista[aria-pressed="true"] .finalista-schermo { box-shadow: 0 0 0 3px var(--ambra); }
+.finalisti.scelto .finalista:not([aria-pressed="true"]) { opacity: 0.45; }
+.spareggio-attesa {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
+  min-height: 44px; font-size: 15px; color: var(--tenue);
+}
+.spareggio > .spareggio-attesa { grid-row: 4; }
+.spareggio-attesa .btn { min-height: 44px; padding: 0 18px; font-size: 15px; background: #2F3954; }
+/* a mazzo chiuso i comandi di voto non servono; il posto resta, così la sala non salta */
+.schermo:has(#spareggio:not([hidden])) ~ .piede .zona-voto { visibility: hidden; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .schermo:has(#spareggio:not([hidden])) ~ .piede .zona-voto { display: none; }
+}
+@container (max-height: 300px) {
+  .spareggio > p { display: none; }
+  .finalista-titolo { -webkit-line-clamp: 1; min-height: 1.2em; }
+}
+
 /* Sotto la fila: i comandi di voto e, al loro posto durante il match, il messaggio. */
 .piede { display: grid; margin-top: 12px; }
 .zona-voto, .zona-match { grid-area: 1 / 1; }
@@ -393,7 +435,9 @@ button.marchio { min-height: 44px; }
 .riavvolgi:disabled svg { color: inherit; opacity: 0.5; }
 .voto-btn:disabled, .veto:disabled { opacity: 0.35; cursor: default; }
 .voto-btn:not(:disabled):active, .minore:not(:disabled):active { transform: scale(0.96); }
-@media (max-width: 350px) { .minore svg { display: none; } }
+@media (max-width: 350px) {
+  .minore svg, .screen-sala .marchio::before { display: none; }
+}
 /* telefono di traverso: i quattro comandi su una riga, lo spazio va allo schermo */
 @media (max-height: 480px) and (orientation: landscape) {
   .zona-voto { grid-template-columns: 1fr 1fr; }
@@ -477,5 +521,5 @@ button.marchio { min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
   .btn, .voto-btn, .minore, .apri-programma, .programma, .fondale, .spia, .schienale, .cortesia i,
-  .chip span, .soglia-card, .scelta-modo-btn, .link { transition: none; }
+  .chip span, .finalista, .finalista-schermo, .soglia-card, .scelta-modo-btn, .link { transition: none; }
 }
