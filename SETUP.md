@@ -5,6 +5,20 @@ Questo repo contiene due cose di natura diversa:
 - **`frontend/`** — un prototipo statico, funziona aprendo `frontend/index.html` in un browser, nessun setup richiesto. Tutto lo stato è client-side e finto (vedi il commento in cima a `app.js`).
 - **`firebase.json`, `firestore.rules`, `functions/`** — lo scaffolding dell'infrastruttura reale descritta in `README.md` §6, scritto ma **mai eseguito**: in questo ambiente non ci sono credenziali di un progetto Firebase né una chiave API TMDB, quindi il codice non è mai stato testato contro un backend vero.
 
+## Stato al 13 novembre 2026
+
+Fatto, sul progetto Firebase **`cinequorum-app`**:
+- progetto creato e collegato (`.firebaserc`, copia di `.firebaserc.example`);
+- **Firestore** creato in `eur3` (Europa), regole e indici pubblicati da `firestore.rules`;
+- **accesso anonimo** attivo (`auth` in `firebase.json`, pubblicato con `npx firebase deploy --only auth`);
+- **Hosting** pubblicato: https://cinequorum-app.web.app (per ora il prototipo client-side).
+
+Manca, e lo puoi fare solo tu:
+- passare il progetto al **piano Blaze** (a consumo, serve una carta) dalla console: senza, le Cloud Functions non si pubblicano;
+- la **chiave API TMDB** (sezione 2 qui sotto).
+
+Le sezioni che seguono restano come riferimento per rifare il setup da zero.
+
 Per attivarlo davvero servono due cose che solo tu puoi fare (richiedono il tuo account):
 
 ## 1. Un progetto Firebase
