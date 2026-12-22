@@ -432,6 +432,29 @@ describe("voti annullati e veti", () => {
   });
 });
 
+describe("veto", () => {
+  it("bloccaIlMatchAMaggioranzaFinchéNonVieneRitirato", async () => {
+    const [anna, bruno, carla] = await faiEntrare(await creaStanza(), 3);
+    await vota(anna, "vetoed", 1);
+    await vota(bruno, "rented", 2);
+    await vota(carla, "rented", 3);
+    expect(haMatch(carla), "due sì su tre basterebbero").toBe(false);
+    anna.invia({ tipo: "annulla", movieId: 201 });
+    expect(await carla.attendiTipo("match")).toMatchObject({ movieId: 201, si: 2, membri: 3 });
+  });
+
+  it("arrivatoDopoIlMatchNonLoToglie", async () => {
+    const roomId = await creaStanza();
+    const [anna, bruno, carla] = await faiEntrare(roomId, 3);
+    await vota(anna, "rented", 1);
+    await vota(bruno, "rented", 2);
+    await vota(carla, "vetoed", 3);
+    carla.chiudi();
+    const [rientrata] = await faiEntrare(roomId, 1, 2);
+    expect((await rientrata.attendiTipo("stanza")).match).toMatchObject([{ movieId: 201 }]);
+  });
+});
+
 describe("spareggio a mazzo finito", () => {
   type Spareggio = { fase: string; mancano?: number; procedibile?: boolean; film?: number[]; tua?: number | null; vincitore?: number; sorteggio?: boolean };
   const spareggio = (client: Client) => client.messaggi.filter((m) => "spareggio" in m).at(-1)?.spareggio as Spareggio | null;

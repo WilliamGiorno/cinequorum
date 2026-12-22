@@ -32,7 +32,7 @@ Questi sono i punti che nella formulazione originale dell'idea erano sottospecif
 
 | Punto | Decisione | Motivazione |
 |---|---|---|
-| **Soglia di match** | Configurabile dall'host: *maggioranza assoluta* (default: `sì > membri / 2`) o *unanimità* (i sì di tutti i membri). Il denominatore sono tutti i membri della stanza, anche chi non ha ancora votato il titolo: in 4 bastano 3 sì, 2 no. Finché l'host è solo in sala è l'unico membro, quindi il suo sì basta. | Contando solo chi ha già votato, il primo sì farebbe subito match. Contando i membri il film vince appena la maggioranza è certa, senza aspettare gli ultimi. |
+| **Soglia di match** | Configurabile dall'host: *maggioranza assoluta* (default: `sì > membri / 2`) o *unanimità* (i sì di tutti i membri). Il denominatore sono tutti i membri della stanza, anche chi non ha ancora votato il titolo: in 4 bastano 3 sì, 2 no. Un film con un veto non fa match. Finché l'host è solo in sala è l'unico membro, quindi il suo sì basta. | Contando solo chi ha già votato, il primo sì farebbe subito match. Contando i membri il film vince appena la maggioranza è certa, senza aspettare gli ultimi. |
 | **Deck condiviso** | Generato **una sola volta** alla creazione della stanza (query TMDB con i filtri dell'host), stesso ordine per tutti. Non rigenerato per chi entra in ritardo. Sono 20 film: se togliendo quelli già visti insieme ne mancano, si pesca nelle pagine successive di TMDB (al massimo 10). | Senza un mazzo condiviso e ordinato, due persone potrebbero non vedere mai lo stesso film nello stesso momento, rendendo il match improbabile. |
 | **Partecipanti in ritardo** | Vedono tutto il mazzo, tranne i film già in programma; i match già scattati restano validi. Il denominatore della soglia li include dal loro ingresso in poi. | Evita di invalidare match già trovati quando qualcuno entra tardi. |
 | **Chi si disconnette** | Resta membro della stanza: conta nella soglia e i suoi voti valgono. Rientrando dallo stesso browser è la stessa persona. Non c'è un'uscita definitiva: se qualcuno se ne va senza votare, all'unanimità serve una stanza nuova. | Un calo di rete o uno schermo spento non devono abbassare la soglia e far scattare un match con pochi sì. |
@@ -58,7 +58,7 @@ Questi sono i punti che nella formulazione originale dell'idea erano sottospecif
 - **Esclusione automatica** dei film già visti insieme (da cronologia)
 - **Statistiche di gruppo**: generi più matchati, "gusti" per membro, chi è più selettivo
 - **Modalità mood** oltre ai filtri classici (es. "leggero", "intenso", "da piangere") mappata su combinazioni di generi/parole chiave TMDB
-- **Veto**: un no che non torna rimescolando. Toglie il titolo solo a chi lo mette: gli altri possono ancora votarlo
+- **Veto**: esclude il film per tutta la sala, anche se i sì basterebbero. Gli altri non lo sanno e possono ancora votarlo. Chi l'ha messo può ritirarlo con «Riavvolgi» finché è il suo ultimo voto: se i sì bastano già, il match scatta. Un match già scattato resta valido
 
 ### Stretch goals
 - PWA installabile (icona su home screen, funziona offline per la UI statica)

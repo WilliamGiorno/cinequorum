@@ -147,6 +147,7 @@ export class Room extends DurableObject<Env> {
         partecipante.uid,
         dati.movieId,
       );
+      this.provaMatch(dati.movieId, configurazione.mode); // ritirato un veto, i sì degli altri possono già bastare
       return this.aggiornaTutti();
     }
     if (!DECISIONI.includes(dati.decisione)) return invia(ws, { tipo: "errore", motivo: "Decisione non valida." });
@@ -210,13 +211,17 @@ export class Room extends DurableObject<Env> {
     this.aggiornaTutti(ws);
   }
 
-  /** Se il titolo ha raggiunto la soglia e non è già un match, lo registra e lo annuncia a tutti. */
+  /** Se il titolo ha raggiunto la soglia, non ha veti e non è già un match, lo registra e lo annuncia a tutti. */
   private provaMatch(movieId: number, modo: Modo): void {
     const giaMatch = this.ctx.storage.sql.exec("SELECT 1 FROM matches WHERE movie_id = ?", movieId).toArray().length > 0;
     if (giaMatch) return;
-    const { si } = this.ctx.storage.sql
-      .exec<{ si: number }>("SELECT COUNT(*) AS si FROM votes WHERE movie_id = ? AND decision = 'rented'", movieId)
+    const { si, veti } = this.ctx.storage.sql
+      .exec<{ si: number; veti: number }>(
+        "SELECT COUNT(CASE WHEN decision = 'rented' THEN 1 END) AS si, COUNT(CASE WHEN decision = 'vetoed' THEN 1 END) AS veti FROM votes WHERE movie_id = ?",
+        movieId,
+      )
       .one();
+    if (veti > 0) return;
     const { membri } = this.ctx.storage.sql.exec<{ membri: number }>("SELECT COUNT(*) AS membri FROM members").one();
     if (!isMatch({ modo, si, membri })) return;
 

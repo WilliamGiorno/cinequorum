@@ -4,7 +4,7 @@
 /** Come si decide un match: i sì di più della metà dei membri della stanza, oppure di tutti. */
 export type Modo = "maggioranza" | "unanimita";
 
-/** Il voto su un titolo. "rented" è sì, "passed" è no, "vetoed" è un no che non torna rimescolando. */
+/** Il voto su un titolo. "rented" è sì, "passed" è no, "vetoed" lo esclude per tutta la sala. */
 export type Decisione = "rented" | "passed" | "vetoed";
 
 /** I filtri scelti dall'host quando crea la stanza. */
