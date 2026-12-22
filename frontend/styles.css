@@ -314,7 +314,13 @@ button.marchio { min-height: 44px; }
 .leggi { margin: 2px 0 -10px; padding: 10px 0; border: 0; background: none; color: var(--inchiostro); font: 500 14px/1.2 var(--font); text-decoration: underline; text-underline-offset: 3px; }
 .leggi:focus-visible { outline-color: var(--inchiostro); }
 /* su telefoni molto bassi "Leggi tutto" deve restare dentro la card */
-@container (max-height: 300px) { .card:not(.aperta) .sinossi { -webkit-line-clamp: 1; } }
+@container (max-height: 300px) {
+  .card:not(.aperta) .sinossi { -webkit-line-clamp: 1; }
+  .card-testa { gap: 6px; }
+  .punteggio:not(.punteggio-assente) { padding: 3px 8px 4px; font-size: 13px; }
+  .punteggio b { font-size: 17px; }
+  .punteggio small { display: none; }
+}
 .etichetta {
   position: absolute; top: 16px; padding: 8px 12px; border-radius: 999px;
   background: var(--avorio); color: var(--inchiostro);
@@ -359,7 +365,7 @@ button.marchio { min-height: 44px; }
 .cortesia i { width: 6px; height: 6px; border-radius: 50%; background: var(--ambra); transition: opacity 300ms ease-out; }
 .cortesia i.spenta { opacity: 0.2; }
 
-.azioni { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.azioni { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .voto-btn {
   height: 56px; border-radius: 999px; border: 0;
   font: 500 17px/1 var(--font); letter-spacing: 0.02em;
@@ -385,6 +391,13 @@ button.marchio { min-height: 44px; }
 .riavvolgi:disabled svg { color: inherit; opacity: 0.5; }
 .voto-btn:disabled, .veto:disabled { opacity: 0.35; cursor: default; }
 .voto-btn:not(:disabled):active, .minore:not(:disabled):active { transform: scale(0.96); }
+@media (max-width: 350px) { .minore svg { display: none; } }
+/* telefono di traverso: i quattro comandi su una riga, lo spazio va allo schermo */
+@media (max-height: 480px) and (orientation: landscape) {
+  .zona-voto { grid-template-columns: 1fr 1fr; }
+  .stato { grid-column: 1 / -1; }
+  .azioni { align-items: center; }
+}
 @media (hover: hover) and (pointer: fine) {
   .voto-no:not(:disabled):hover { background: var(--pannello-chiaro); }
   .voto-si:not(:disabled):hover { background: var(--ambra-chiara); }
