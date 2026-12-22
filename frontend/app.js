@@ -79,7 +79,7 @@ function daFilmTmdb(film, status) {
   return { ...film, key: String(film.id), genre: GENRE_LABELS[film.tag] ?? "", status };
 }
 
-/** @type {{ roomId: string | null, uid: string, ws: WebSocket | null, deck: FilmMazzo[], matches: FilmMazzo[], conteggi: Record<string, Conteggio>, partecipanti: string[], people: number, participantName: string, filters: FiltriStanza, sessionId: string | null }} */
+/** @type {{ roomId: string | null, uid: string, ws: WebSocket | null, deck: FilmMazzo[], matches: FilmMazzo[], conteggi: Record<string, Conteggio>, partecipanti: string[], people: number, participantName: string, filters: FiltriStanza }} */
 const state = {
   roomId: null,
   uid: identitaClient(),
@@ -91,7 +91,6 @@ const state = {
   people: 0,
   participantName: "Host",
   filters: { genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode: "maggioranza", mood: null },
-  sessionId: null,
 };
 
 /**
@@ -239,12 +238,12 @@ function initCreateRoomForm() {
     $("#btn-mode-mood").setAttribute("aria-selected", String(mode === "mood"));
   }
 
-  const years = [];
-  for (let y = 1970; y <= 2025; y += 5) years.push(y);
+  const annoCorrente = new Date().getFullYear();
+  const years = CQMazzo.anniFiltro(annoCorrente);
   const fromSelect = $campo("#year-from");
   const toSelect = $campo("#year-to");
   years.forEach((y) => fromSelect.appendChild(new Option(String(y), String(y))));
-  years.forEach((y) => toSelect.appendChild(new Option(String(y), String(y), false, y === 2025)));
+  years.forEach((y) => toSelect.appendChild(new Option(String(y), String(y), false, y === annoCorrente)));
   fromSelect.value = "1970";
 
   $("#create-room-form").addEventListener("submit", async (e) => {
@@ -269,7 +268,6 @@ function initCreateRoomForm() {
       const esito = await risposta.json().catch(() => ({}));
       if (!risposta.ok) throw new Error(esito.errore ?? "Non riesco a creare la stanza: riprova.");
       state.roomId = esito.roomId;
-      state.sessionId = esito.roomId;
       state.participantName = "Host";
       history.replaceState(null, "", `?stanza=${esito.roomId}`);
       nota.textContent = "";
@@ -322,6 +320,8 @@ function creaSwipe(card, opzioni) {
   /** @param {PointerEvent} e */
   function giu(e) {
     if (!attivo || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // il pulsante e la trama aperta, che scorre, non trascinano la card
+    if (/** @type {Element} */ (e.target).closest(".leggi, .aperta .sinossi")) return;
     premuto = true;
     gsap.killTweensOf(card);
     const x0 = dove("x");
@@ -437,8 +437,8 @@ const pendenti = () => CQMazzo.daVotare(state.deck, state.matches);
 const cardSotto = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sotto"]'));
 const cardSopra = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sopra"]'));
 
-/** Il voto TMDB, se c'è, accanto al genere e all'anno. @param {FilmMazzo} film */
-const votoTmdb = (film) => (film.voteAverage > 0 ? ` · ★ ${film.voteAverage.toFixed(1)}` : "");
+/** @param {(string | false)[]} pezzi */
+const rigaDati = (...pezzi) => escapa(CQMazzo.rigaDati(...pezzi));
 
 /**
  * @param {FilmMazzo} film
@@ -456,9 +456,10 @@ function creaCard(film, pos) {
     <span class="etichetta etichetta-si" aria-hidden="true">Sì, lo guarderei</span>
     <span class="etichetta etichetta-no" aria-hidden="true">No, passo</span>
     <div class="card-testo">
-      <p class="card-meta">${escapa(film.genre)} · ${escapa(film.releaseYear)}${votoTmdb(film)}</p>
+      <p class="card-meta">${rigaDati(film.genre, film.releaseYear, film.voteAverage > 0 && `★ ${film.voteAverage.toFixed(1)}`)}</p>
       <h2 class="titolo">${escapa(film.title)}</h2>
       <p class="sinossi">${escapa(film.overview)}</p>
+      <button type="button" class="leggi" aria-expanded="false" hidden>Leggi tutto</button>
     </div>
     <div class="velo" aria-hidden="true"></div>`;
   return el;
@@ -470,6 +471,15 @@ function attiva(card) {
   card.removeAttribute("aria-hidden");
   card.inert = false;
   sala.corrente = state.deck.find((m) => m.id === Number(card.dataset.id)) ?? null;
+  const leggi = $(".leggi", card);
+  const sinossi = $(".sinossi", card);
+  leggi.hidden = sinossi.scrollHeight <= sinossi.clientHeight;
+  leggi.addEventListener("click", () => {
+    const aperta = card.classList.toggle("aperta");
+    leggi.setAttribute("aria-expanded", String(aperta));
+    leggi.textContent = aperta ? "Riduci" : "Leggi tutto";
+    sinossi.scrollTop = 0;
+  });
   const si = $(".etichetta-si", card);
   const no = $(".etichetta-no", card);
   sala.swipe = creaSwipe(card, {
@@ -692,6 +702,7 @@ function riceviMessaggio(messaggio) {
     $("#stat-providers").textContent = state.filters.providers.length === 0 ? "nessuna preferenza" : state.filters.providers.join(", ");
     renderFila();
     renderMatches();
+    saveHistorySession(); // i match scattati mentre non c'eri
     entra(monta());
     return;
   }
@@ -765,7 +776,7 @@ function renderMatches() {
     return;
   }
   list.innerHTML = state.matches
-    .map((m) => `<li style="${stileFoto(m)}"><i></i><span><b>${escapa(m.title)}</b><small>${m.voteCount} sì · ${escapa(m.genre)} · ${escapa(m.releaseYear)}</small></span></li>`)
+    .map((m) => `<li style="${stileFoto(m)}"><i></i><span><b>${escapa(m.title)}</b><small>${rigaDati(`${m.voteCount} sì`, m.genre, m.releaseYear)}</small></span></li>`)
     .join("");
 }
 
@@ -993,12 +1004,12 @@ function loadHistory() {
 }
 
 function saveHistorySession() {
-  if (state.matches.length === 0 || !state.sessionId) return;
+  if (state.matches.length === 0 || !state.roomId) return;
   try {
     const history = loadHistory();
-    const existing = history.find((s) => s.id === state.sessionId);
+    const existing = history.find((s) => s.id === state.roomId);
     const record = {
-      id: state.sessionId,
+      id: state.roomId,
       date: existing?.date ?? new Date().toISOString(),
       matches: state.matches.map((m) => ({ key: m.key, title: m.title, genre: m.genre, tag: m.tag, voteCount: m.voteCount })),
     };
@@ -1024,17 +1035,11 @@ function renderHistory() {
   const listEl = $("#history-list");
 
   const allMatches = history.flatMap((s) => s.matches);
-  /** @type {Record<string, number>} */
-  const genreCounts = {};
-  allMatches.forEach((m) => {
-    genreCounts[m.genre] = (genreCounts[m.genre] || 0) + 1;
-  });
-  const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
 
   statsEl.innerHTML = `
     <div class="numero"><span class="value">${history.length}</span><span class="label">Serate registrate</span></div>
     <div class="numero"><span class="value">${allMatches.length}</span><span class="label">Film scelti in totale</span></div>
-    <div class="numero"><span class="value">${topGenre ? topGenre[0] : "Nessuno"}</span><span class="label">Genere più scelto</span></div>
+    <div class="numero"><span class="value">${escapa(CQMazzo.generePiuScelto(allMatches) ?? "Nessuno")}</span><span class="label">Genere più scelto</span></div>
   `;
 
   if (history.length === 0) {
@@ -1081,7 +1086,7 @@ function renderSummary() {
         <i></i>
         <div>
           <h3>${escapa(m.title)}</h3>
-          <small>${escapa(m.genre)} · ${m.voteCount} sì</small>
+          <small>${rigaDati(m.genre, `${m.voteCount} sì`)}</small>
         </div>
       </li>`
     )
