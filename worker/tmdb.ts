@@ -75,6 +75,7 @@ export async function cercaMazzo(
       releaseYear: (film.release_date || "").slice(0, 4),
       tag: film.genre_ids.map((id) => TAG_PER_GENERE_TMDB[id]).find(Boolean) ?? "",
       voteAverage: film.vote_average,
+      voteTotal: film.vote_count,
     }));
 }
 
@@ -88,5 +89,6 @@ interface TmdbDiscover {
     release_date?: string;
     genre_ids: number[];
     vote_average: number;
+    vote_count: number;
   }>;
 }

@@ -3,8 +3,8 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const FILM_TMDB = [
-  { id: 201, title: "Alien", overview: "Un segnale.", poster_path: null, release_date: "1979-05-25", genre_ids: [878], vote_average: 8.1 },
-  { id: 202, title: "Coco", overview: "Un regno.", poster_path: null, release_date: "2017-10-27", genre_ids: [16], vote_average: 8.2 },
+  { id: 201, title: "Alien", overview: "Un segnale.", poster_path: null, release_date: "1979-05-25", genre_ids: [878], vote_average: 8.1, vote_count: 900 },
+  { id: 202, title: "Coco", overview: "Un regno.", poster_path: null, release_date: "2017-10-27", genre_ids: [16], vote_average: 8.2, vote_count: 900 },
 ];
 
 const UID_ANNA = "uid-anna-0001";

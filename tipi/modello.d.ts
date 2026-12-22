@@ -27,6 +27,8 @@ export interface FilmTmdb {
   /** Tag del genere dei filtri (chiave di GENRES in frontend/app.js), "" se nessuno. */
   tag: string;
   voteAverage: number;
+  /** Quante persone hanno votato su TMDB. */
+  voteTotal: number;
 }
 
 /** Stato di un film per il client: quello che ha deciso chi guarda. */

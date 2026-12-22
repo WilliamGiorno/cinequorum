@@ -13,6 +13,7 @@ const film = TITOLI.map((title, i) => ({
   release_date: "2001-01-01",
   genre_ids: [GENERI[i]],
   vote_average: 7.4,
+  vote_count: i === 1 ? 3 : 900, // il secondo film ha troppo pochi voti per fidarsi
 }));
 
 http

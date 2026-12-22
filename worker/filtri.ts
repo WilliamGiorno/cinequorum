@@ -10,6 +10,8 @@ const MOOD_AMMESSI = ["leggero", "intenso", "piangere"];
 const MODI_AMMESSI: readonly Modo[] = ["maggioranza", "unanimita"];
 const ANNO_MINIMO = 1900;
 const ANNO_MASSIMO = 2100;
+/** Senza una scelta dell'host: dal 2000 a oggi, come mostra il riepilogo in frontend/index.html. */
+const ANNO_PREDEFINITO = 2000;
 const MAX_ESCLUSI = 500;
 
 export type EsitoRichiesta = { ok: true; valore: RichiestaStanza } | { ok: false; motivo: string };
@@ -33,9 +35,12 @@ export function leggiRichiesta(corpo: unknown): EsitoRichiesta {
     return { ok: false, motivo: "Generi, servizi o titoli esclusi non validi." };
   }
 
-  const { yearFrom, yearTo, mode, mood } = dati;
-  if (!anno(yearFrom) || !anno(yearTo) || yearFrom > yearTo) {
-    return { ok: false, motivo: `Anni non validi: servono interi tra ${ANNO_MINIMO} e ${ANNO_MASSIMO}, dal più vecchio al più recente.` };
+  const { yearFrom = ANNO_PREDEFINITO, yearTo = new Date().getFullYear(), mode, mood } = dati;
+  if (!anno(yearFrom) || !anno(yearTo)) {
+    return { ok: false, motivo: `Anni non validi: servono interi tra ${ANNO_MINIMO} e ${ANNO_MASSIMO}.` };
+  }
+  if (yearFrom > yearTo) {
+    return { ok: false, motivo: "Anni non validi: «da» non può essere dopo «a»." };
   }
   if (typeof mode !== "string" || !MODI_AMMESSI.includes(mode as Modo)) {
     return { ok: false, motivo: "mode dev'essere 'maggioranza' o 'unanimita'." };
