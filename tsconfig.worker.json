@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2022"],
+    "types": ["@cloudflare/vitest-plugin/types"],
+    "skipLibCheck": true
+  },
+  "include": ["worker/**/*.ts", "worker-configuration.d.ts", "frontend/shared/match.js", "tipi/*.d.ts", "test/worker/**/*.ts", "vitest.config.mts"]
+}

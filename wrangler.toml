@@ -1,0 +1,37 @@
+name = "cinequorum"
+main = "worker/index.ts"
+compatibility_date = "2026-12-01"
+preview_urls = false
+workers_dev = false
+
+# The site is served on its own subdomain; the rest of williamgiorno.dev is someone else's Worker.
+routes = [{ pattern = "cinequorum.williamgiorno.dev", custom_domain = true }]
+
+[observability]
+enabled = true
+
+# Static Assets: frontend/ is served as is. Only /api/* runs the Worker first.
+[assets]
+directory = "frontend"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# One Durable Object per room: its state (config, deck, votes) lives in SQLite.
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# Max 5 room creations per minute per client IP (each one calls TMDB).
+[[ratelimits]]
+name = "CREATE_ROOM_LIMITER"
+namespace_id = "2001"
+simple = { limit = 5, period = 60 }
+
+[vars]
+TMDB_BASE_URL = "https://api.themoviedb.org/3"
+# Secret, not here: TMDB_API_KEY. Locally in .dev.vars, in production with `npx wrangler secret put TMDB_API_KEY`.

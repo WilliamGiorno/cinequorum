@@ -75,21 +75,20 @@ Scelta effettiva:
 - **TMDB (The Movie Database)** — fonte primaria. Gratuita per uso non commerciale, rate limit generoso (~40-50 req/s), copre poster, sinossi, cast, generi, trailer, e — tramite l'integrazione con JustWatch — la disponibilità streaming per regione. Richiede solo attribuzione visibile in UI ("Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB").
 - **OMDb** — fonte secondaria, solo per mostrare esplicitamente il voto IMDb accanto a quello TMDB (dato che OMDb aggrega anche i rating IMDb). Tier gratuito limitato a 1.000 richieste/giorno: da usare con cache aggressiva sul backend, mai chiamata diretta dal client per ogni card.
 
-Entrambe le chiavi API vanno tenute lato server (Cloud Function), mai esposte al client.
+Entrambe le chiavi API vanno tenute lato server (il Worker), mai esposte al client. Qui il Worker chiama TMDB una volta sola per stanza; la chiave non torna mai nelle risposte né nel frontend.
 
 ---
 
-## 6. Architettura tecnica (proposta)
+## 6. Architettura tecnica
 
-Stack suggerito, riusando l'esperienza già maturata su Taskira (Firebase + invito via link):
+Tutto gira su Cloudflare, nel piano gratuito (vedi sotto, costo zero):
 
-- **Firestore** — collezioni: `rooms/{roomId}`, `rooms/{roomId}/participants/{uid}`, `rooms/{roomId}/deck` (lista ordinata di ID TMDB), `rooms/{roomId}/swipes/{uid_movieId}`, `rooms/{roomId}/matches/{movieId}`
-- **Auth anonima** per partecipante (nessuna registrazione, ma identità stabile per sessione)
-- **Cloud Functions**: proxy verso TMDB/OMDb (nasconde le API key, applica cache), calcolo del match lato server (mai fidarsi del client per determinare se un match è scattato)
-- **Firestore realtime listeners** per notificare gli swipe e i match a tutti i partecipanti connessi
-- **Hosting** su Firebase Hosting, come già fatto per Taskira
-
----
+- **Worker con Static Assets** (`worker/index.ts`): serve `frontend/` così com'è (single-page application) e risponde a `/api/*`. Niente build: il frontend è JavaScript statico.
+- **`POST /api/rooms`**: valida i filtri (`worker/filtri.ts`), chiama TMDB `discover/movie` una sola volta (`worker/tmdb.ts`), crea una stanza e le consegna config e mazzo. Il limite di creazione è per IP, con il binding Rate Limiting.
+- **Durable Object `Room`** (`worker/room.ts`), una per stanza, con storage SQLite: config, mazzo, voti e match. I client sono collegati via WebSocket con la Hibernation API (`GET /api/rooms/:id/ws`), quindi la stanza dorme quando nessuno vota.
+- **Privacy**: un client riceve i propri voti e i conteggi aggregati per titolo (sì e votanti), mai i voti degli altri. Il match lo calcola solo la stanza, con la stessa regola del frontend (`frontend/shared/match.js`), senza copie.
+- **Identità**: un id casuale per browser, in `localStorage`, senza account.
+- **Cronologia**: resta in `localStorage`, per browser (non condivisa tra browser).
 
 ## 7. Roadmap
 
@@ -106,3 +105,11 @@ Utili da studiare per pattern UI/architetturali già validati:
 - KinoSwipe (github.com/Bergasha/kino-swipe) — self-hosted, integrazione TMDB, notifiche match con haptic feedback
 - Cineswipe — open source, TMDB + JustWatch
 - MovieMatch per Plex (github.com/LukeChannings/moviematch) — match ordinati per popolarità invece che soglia fissa
+
+---
+
+## Sviluppo, deploy, attribuzione, licenza
+
+- Sviluppo locale e deploy su Cloudflare: vedi [SETUP.md](SETUP.md).
+- Attribuzione: questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB. La stessa nota è in fondo alla sala e al riepilogo.
+- Licenza: MIT, vedi [LICENSE](LICENSE).

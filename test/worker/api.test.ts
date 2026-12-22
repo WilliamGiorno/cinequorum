@@ -1,0 +1,173 @@
+import { env, exports } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const CHIAVE_TMDB = "chiave-tmdb-di-prova";
+const FILM_TMDB = [
+  { id: 101, title: "Alien", overview: "Un segnale.", poster_path: "/alien.jpg", release_date: "1979-05-25", genre_ids: [878], vote_average: 8.1 },
+  { id: 102, title: "Il Grande Lebowski", overview: "Un tappeto.", poster_path: null, release_date: "1998-03-06", genre_ids: [35], vote_average: 7.3 },
+  { id: 103, title: "Coco", overview: "Un regno.", poster_path: "/coco.jpg", release_date: "2017-10-27", genre_ids: [16, 10751], vote_average: 8.2 },
+];
+
+function simulaTmdb(risultati: unknown[] = FILM_TMDB, stato = 200) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    if (stato !== 200) return new Response("errore", { status: stato });
+    return new Response(JSON.stringify({ results: risultati }), { headers: { "content-type": "application/json" } });
+  });
+}
+
+let ultimoIp = 0;
+
+function richiesta(corpo: unknown, ip = `203.0.113.${++ultimoIp}`) {
+  return new Request("https://cinequorum.test/api/rooms", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": ip },
+    body: typeof corpo === "string" ? corpo : JSON.stringify(corpo),
+  });
+}
+
+const FILTRI_VALIDI = { genres: ["scifi", "commedia"], providers: ["Netflix"], yearFrom: 1970, yearTo: 2025, mode: "maggioranza", mood: null };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("creazione stanza", () => {
+  it("creaRoomConMazzoTmdbEChiaveSoloLatoServer", async () => {
+    const fetchSpy = simulaTmdb();
+    const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.10"));
+    const testo = await risposta.text();
+
+    expect(risposta.status, testo).toBe(201);
+    const corpo = JSON.parse(testo) as { roomId: string; deckSize: number };
+    expect(corpo.roomId).toMatch(/^[0-9a-f]{64}$/);
+    expect(corpo.deckSize).toBe(FILM_TMDB.length);
+    expect(testo).not.toContain(CHIAVE_TMDB);
+
+    const urlChiamato = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(urlChiamato.searchParams.get("api_key")).toBe(CHIAVE_TMDB);
+    expect(urlChiamato.searchParams.get("with_genres")).toBe("878,35");
+    expect(urlChiamato.searchParams.get("primary_release_date.gte")).toBe("1970-01-01");
+  });
+
+  it("creaRoomEscludeITitoliGiaVisti", async () => {
+    simulaTmdb();
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, exclude: [101] }, "198.51.100.11"));
+    expect(risposta.status).toBe(201);
+    expect(await risposta.json()).toMatchObject({ deckSize: 2 });
+  });
+
+  it("creaRoomRispondeTmdbNonDisponibile", async () => {
+    simulaTmdb(FILM_TMDB, 500);
+    const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.12"));
+    expect(risposta.status).toBe(502);
+    expect(await risposta.text()).not.toContain(CHIAVE_TMDB);
+  });
+
+  it("creaRoomRifiutaCorpoOltreIlLimiteSenzaChiamareTmdb", async () => {
+    const fetchSpy = simulaTmdb();
+    const risposta = await exports.default.fetch(
+      new Request("https://cinequorum.test/api/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": "5000", "cf-connecting-ip": "198.51.100.14" },
+        body: JSON.stringify(FILTRI_VALIDI),
+      }),
+    );
+    expect(risposta.status).toBe(413);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("creaRoomConTmdbIrraggiungibileRisponde502", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.15"));
+    expect(risposta.status).toBe(502);
+  });
+
+  it("creaRoomRifiutaCorpoChunkedOltreIlLimiteSenzaChiamareTmdb", async () => {
+    const fetchSpy = simulaTmdb();
+    const corpo = JSON.stringify({ ...FILTRI_VALIDI, riempitivo: "x".repeat(5000) });
+    const flusso = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(corpo));
+        controller.close();
+      },
+    });
+    const risposta = await exports.default.fetch(
+      new Request("https://cinequorum.test/api/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.16" },
+        body: flusso,
+      }),
+    );
+    expect(risposta.status).toBe(413);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("creaRoomConNessunTitoloRispondeNessunMazzo", async () => {
+    simulaTmdb([]);
+    const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.13"));
+    expect(risposta.status).toBe(422);
+  });
+});
+
+describe("validazione dei filtri", () => {
+  it.each([
+    ["corpo non JSON", "{non json"],
+    ["corpo che non è un oggetto", []],
+    ["genere sconosciuto", { ...FILTRI_VALIDI, genres: ["horror"] }],
+    ["genere che è una proprietà di Object", { ...FILTRI_VALIDI, genres: ["constructor"] }],
+    ["servizio sconosciuto", { ...FILTRI_VALIDI, providers: ["Pluto"] }],
+    ["anno fuori intervallo", { ...FILTRI_VALIDI, yearTo: 1800 }],
+    ["anno iniziale dopo il finale", { ...FILTRI_VALIDI, yearFrom: 2020, yearTo: 2000 }],
+    ["modo di match sconosciuto", { ...FILTRI_VALIDI, mode: "dittatura" }],
+    ["mood sconosciuto", { ...FILTRI_VALIDI, mood: "urlante" }],
+    ["troppi generi", { ...FILTRI_VALIDI, genres: ["azione", "commedia", "scifi", "drammatico", "animazione", "azione"] }],
+  ])("rifiutaRichiestaCon%s", async (_descrizione, corpo) => {
+    const fetchSpy = simulaTmdb();
+    const risposta = await exports.default.fetch(richiesta(corpo));
+    expect(risposta.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("limite di creazione", () => {
+  it("rateLimitBloccaLaSestaCreazioneDelloStessoIp", async () => {
+    simulaTmdb();
+    const esiti: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      esiti.push((await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.30"))).status);
+    }
+    expect(esiti[0]).toBe(201);
+    expect(esiti.filter((stato) => stato === 201).length, "al massimo 5 per finestra, anche se la finestra scatta a metà").toBeLessThanOrEqual(10);
+    expect(esiti, "oltre la quinta creazione dallo stesso IP arriva un rifiuto").toContain(429);
+  });
+
+  it("rateLimitNonRiguardaUnAltroIp", async () => {
+    simulaTmdb();
+    const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.31"));
+    expect(risposta.status).toBe(201);
+  });
+});
+
+describe("percorsi sconosciuti", () => {
+  it("wsDiStanzaInesistenteRispondeNotFound", async () => {
+    const risposta = await exports.default.fetch(
+      new Request(`https://cinequorum.test/api/rooms/${"a".repeat(64)}/ws`, { headers: { Upgrade: "websocket" } }),
+    );
+    expect(risposta.status).toBe(404);
+  });
+
+  it("wsDiStanzaMaiInizializzataRispondeNotFound", async () => {
+    const idMai = env.ROOM.newUniqueId().toString();
+    const risposta = await exports.default.fetch(
+      new Request(`https://cinequorum.test/api/rooms/${idMai}/ws`, { headers: { Upgrade: "websocket" } }),
+    );
+    expect(risposta.status).toBe(404);
+  });
+
+  it("wsConIdMalformatoRispondeNotFound", async () => {
+    const risposta = await exports.default.fetch(
+      new Request("https://cinequorum.test/api/rooms/non-un-id/ws", { headers: { Upgrade: "websocket" } }),
+    );
+    expect(risposta.status).toBe(404);
+  });
+});

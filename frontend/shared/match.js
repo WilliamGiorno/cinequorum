@@ -1,7 +1,6 @@
 // @ts-check
-// La regola del match, in un solo punto. La usano il frontend (script classico: espone
-// `CQMatch`) e la Cloud Function `calcolaMatch` (Node: `require`). Nessun'altra parte del
-// codice deve ricalcolare la soglia per conto suo.
+// La regola del match, in un solo punto. La usa il Durable Object della stanza
+// (worker/room.ts). Nessun'altra parte del codice deve ricalcolare la soglia per conto suo.
 //
 // La funzione decide SE i sì bastano, dato il numero di persone che contano per quel titolo.
 // CHI conta (tutti i presenti in sala, o solo chi ha già votato) lo decide chi la chiama:
