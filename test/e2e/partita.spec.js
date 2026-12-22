@@ -2,8 +2,8 @@ const { expect, test } = require("@playwright/test");
 const { apriGiocatore, creaStanza, entra, titolo, poltrone, vota, uid } = require("./ui.js");
 
 /** Due giocatori isolati nella stessa sala: chi crea la stanza e chi entra dal link. */
-async function salaPerDue(browser, opzioniOspite) {
-  const host = await apriGiocatore(browser);
+async function salaPerDue(browser, opzioniOspite, opzioniHost) {
+  const host = await apriGiocatore(browser, opzioniHost);
   const ospite = await apriGiocatore(browser, opzioniOspite);
   const link = await creaStanza(host);
   await entra(ospite, link, "Giulia");
@@ -14,7 +14,7 @@ async function salaPerDue(browser, opzioniOspite) {
 const chiudi = (...giocatori) => Promise.all(giocatori.map((g) => g.contesto.close()));
 
 test("due giocatori votano lo stesso film e arrivano al match insieme", async ({ browser }) => {
-  const { host, ospite } = await salaPerDue(browser, { viewport: { width: 390, height: 844 } });
+  const { host, ospite } = await salaPerDue(browser, { viewport: { width: 390, height: 844 } }, { reducedMotion: "no-preference" }); // l'host vede le animazioni vere
 
   const punteggio = host.pagina.locator('.card[data-pos="sopra"] .punteggio');
   await expect(punteggio).toContainText("7,4");

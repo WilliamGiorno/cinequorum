@@ -16,6 +16,12 @@ interface Partecipante {
 }
 
 const LIMITE_MESSAGGIO = 2048;
+const MAX_MEMBRI = 20;
+const MAX_CONNESSIONI = 40; // qualche scheda in più a testa
+const MAX_MESSAGGI = 60; // per connessione, ogni FINESTRA_MS: nessuno vota così in fretta
+const FINESTRA_MS = 10_000;
+const GIORNO_MS = 24 * 60 * 60 * 1000;
+const DURATA_STANZA_MS = 30 * GIORNO_MS;
 const RE_UID = /^[A-Za-z0-9-]{8,64}$/;
 const DECISIONI: readonly Decisione[] = ["rented", "passed", "vetoed"];
 
@@ -27,17 +33,8 @@ const DECISIONI: readonly Decisione[] = ["rented", "passed", "vetoed"];
  * Il match si calcola qui, con la stessa regola di frontend/shared/match.js.
  */
 export class Room extends DurableObject<Env> {
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS votes (uid TEXT NOT NULL, movie_id INTEGER NOT NULL, decision TEXT NOT NULL, PRIMARY KEY (uid, movie_id))",
-      );
-      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS matches (movie_id INTEGER PRIMARY KEY, si INTEGER NOT NULL, membri INTEGER NOT NULL)");
-      // chi è entrato resta membro anche se si disconnette: un calo di rete non deve abbassare la soglia
-      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS members (uid TEXT PRIMARY KEY)");
-    });
-  }
+  /** Messaggi recenti per connessione. Sta in memoria: se la stanza dorme si azzera, ma allora nessuno sta scrivendo. */
+  private readonly ritmo = new WeakMap<WebSocket, { inizio: number; quanti: number }>();
 
   /**
    * Salva config e mazzo della stanza. Si può fare una volta sola: il mazzo non si rigenera.
@@ -45,7 +42,20 @@ export class Room extends DurableObject<Env> {
    */
   async inizializza(configurazione: ConfigurazioneStanza): Promise<void> {
     if (await this.ctx.storage.get("config")) throw new Error("Stanza già inizializzata");
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS votes (uid TEXT NOT NULL, movie_id INTEGER NOT NULL, decision TEXT NOT NULL, PRIMARY KEY (uid, movie_id))",
+    );
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS matches (movie_id INTEGER PRIMARY KEY, si INTEGER NOT NULL, membri INTEGER NOT NULL)");
+    // chi è entrato resta membro anche se si disconnette: un calo di rete non deve abbassare la soglia
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS members (uid TEXT PRIMARY KEY)");
     await this.ctx.storage.put("config", configurazione);
+    await this.ctx.storage.setAlarm(Date.now() + DURATA_STANZA_MS);
+  }
+
+  /** La stanza è scaduta: si cancella tutto. Se c'è ancora qualcuno in sala si riprova il giorno dopo. */
+  async alarm(): Promise<void> {
+    if (this.ctx.getWebSockets().length > 0) return this.ctx.storage.setAlarm(Date.now() + GIORNO_MS);
+    await this.ctx.storage.deleteAll();
   }
 
   /**
@@ -56,6 +66,7 @@ export class Room extends DurableObject<Env> {
     // prima l'esistenza: il client rifà la richiesta senza upgrade per distinguere una stanza assente da un calo di rete
     if (!(await this.ctx.storage.get("config"))) return new Response("Stanza non trovata", { status: 404 });
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Atteso WebSocket", { status: 426 });
+    if (this.ctx.getWebSockets().length >= MAX_CONNESSIONI) return new Response("Troppe connessioni a questa stanza", { status: 503 });
 
     const coppia = new WebSocketPair();
     this.ctx.acceptWebSocket(coppia[1]);
@@ -68,6 +79,7 @@ export class Room extends DurableObject<Env> {
    * @param messaggio il testo JSON ricevuto, da controllare
    */
   async webSocketMessage(ws: WebSocket, messaggio: string | ArrayBuffer): Promise<void> {
+    if (this.troppiMessaggi(ws)) return ws.close(1008, "Troppi messaggi");
     const dati = leggiMessaggio(messaggio);
     if (!dati) return invia(ws, { tipo: "errore", motivo: "Messaggio non valido." });
 
@@ -79,6 +91,10 @@ export class Room extends DurableObject<Env> {
       if (giaEntrato && giaEntrato.uid !== dati.uid) {
         return invia(ws, { tipo: "errore", motivo: "Questa connessione è già entrata con un altro id." });
       }
+      const { entrati, presente } = this.ctx.storage.sql
+        .exec<{ entrati: number; presente: number }>("SELECT COUNT(*) AS entrati, COALESCE(SUM(uid = ?), 0) AS presente FROM members", dati.uid)
+        .one();
+      if (!presente && entrati >= MAX_MEMBRI) return invia(ws, { tipo: "errore", motivo: `La sala è piena: al massimo ${MAX_MEMBRI} persone.` });
       ws.serializeAttachment({ uid: dati.uid, nome: dati.nome.trim().slice(0, 24) } satisfies Partecipante);
       this.ctx.storage.sql.exec("INSERT OR IGNORE INTO members (uid) VALUES (?)", dati.uid);
       return this.mandaStato(ws);
@@ -125,6 +141,16 @@ export class Room extends DurableObject<Env> {
 
   async webSocketError(ws: WebSocket): Promise<void> {
     this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(ws), conteggi: this.conteggi() }, ws);
+  }
+
+  private troppiMessaggi(ws: WebSocket): boolean {
+    const ora = Date.now();
+    const ritmo = this.ritmo.get(ws);
+    if (!ritmo || ora - ritmo.inizio > FINESTRA_MS) {
+      this.ritmo.set(ws, { inizio: ora, quanti: 1 });
+      return false;
+    }
+    return ++ritmo.quanti > MAX_MESSAGGI;
   }
 
   /** Lo stato completo per chi è appena entrato: il mazzo, chi c'è, i conteggi, i match, i suoi voti. */

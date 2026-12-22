@@ -9,7 +9,11 @@ const RE_ID_STANZA = /^[0-9a-f]{64}$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, origin } = new URL(request.url);
+
+    // i browser dichiarano da quale sito parte la richiesta: gli altri siti non creano stanze né aprono WebSocket qui
+    const provenienza = request.headers.get("origin");
+    if (provenienza && provenienza !== origin) return json({ errore: "Origine non ammessa." }, 403);
 
     if (request.method === "POST" && pathname === "/api/rooms") return creaStanza(request, env);
 
