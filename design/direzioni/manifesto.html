@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F3EF">
+<title>CineQuorum · Manifesto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Direzione 1, Manifesto. Asse: personalità.
+     Ogni film è un manifesto svizzero: un campo di colore, una forma, il titolo enorme.
+     Carta chiara, inchiostro nero, filetti sottili. Movimento secco e breve. */
+  :root {
+    --carta: #F4F3EF;
+    --inchiostro: #121212;
+    --grigio: #5B5A55;
+    --filetto: rgba(18, 18, 18, 0.9);
+    --uscita: cubic-bezier(0.16, 1, 0.3, 1);
+    --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+    --testo: "Hanken Grotesk", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--carta);
+    color: var(--inchiostro);
+    font: 500 16px/1.4 var(--testo);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  p { text-wrap: pretty; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+  .app {
+    height: 100dvh;
+    display: grid;
+    grid-template-areas: "testata" "contatore" "tavolo";
+    grid-template-rows: auto auto minmax(0, 1fr);
+    padding: max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+  .in-cornice .app { padding-top: 68px; }
+
+  .testata {
+    grid-area: testata;
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--inchiostro);
+  }
+  .marchio { font: 800 26px/1 var(--display); text-transform: uppercase; letter-spacing: 0.01em; }
+  .codice { font-size: 14px; color: var(--grigio); }
+  .codice b { color: var(--inchiostro); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .contatore {
+    grid-area: contatore;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--filetto);
+  }
+  .cella { padding: 10px 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .cella + .cella { border-left: 1px solid var(--filetto); }
+  .num {
+    font: 800 40px/0.9 var(--display);
+    font-variant-numeric: tabular-nums;
+    display: block; overflow: hidden; height: 0.9em;
+  }
+  .num span { display: block; }
+  .et { font-size: 13px; line-height: 1.2; color: var(--grigio); }
+
+  .programma { grid-area: programma; display: none; }
+
+  .tavolo {
+    grid-area: tavolo;
+    display: flex; flex-direction: column; gap: 14px;
+    min-height: 0; padding-top: 16px;
+  }
+  .mazzo { position: relative; flex: 1; min-height: 0; container-type: size; }
+
+  .card {
+    position: absolute; inset: 0; margin: auto;
+    height: min(100cqh, calc(100cqw * 4 / 3));
+    aspect-ratio: 3 / 4;
+    background: var(--fondo); color: var(--testo-card);
+    border-radius: 4px;
+    overflow: hidden;
+    display: grid; grid-template-rows: auto 1fr auto;
+    padding: clamp(14px, 4cqh, 22px);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    cursor: grab;
+    will-change: transform;
+  }
+  .card.in-presa { cursor: grabbing; }
+  .card[data-pos="sotto"] { pointer-events: none; }
+  /* La card sotto mostra il testo solo quando quella sopra si sposta: a riposo è coperta. */
+  .mazzo:not(.scopre) .card[data-pos="sotto"] :is(h2, p, span) { visibility: hidden; }
+  .card .forma { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .card-alto, .card-basso { position: relative; }
+  .card-alto { display: flex; justify-content: space-between; align-items: flex-start; }
+  .anno { font: 800 clamp(34px, 9cqh, 56px)/0.85 var(--display); font-variant-numeric: tabular-nums; }
+  .meta { font-size: 13px; font-weight: 600; text-align: right; line-height: 1.3; }
+  .titolo {
+    font: 800 clamp(40px, 12cqh, 84px)/0.86 var(--display);
+    text-transform: uppercase;
+    letter-spacing: -0.005em;
+    text-wrap: balance;
+  }
+  .sinossi { margin-top: 10px; font-size: 14px; line-height: 1.35; max-width: 32ch; }
+  .timbro {
+    position: absolute; top: 18%;
+    padding: 4px 12px 2px;
+    font: 800 46px/1 var(--display); text-transform: uppercase;
+    border: 4px solid currentColor;
+    opacity: 0; pointer-events: none;
+  }
+  .timbro-si { left: 18px; }
+  .timbro-no { right: 18px; }
+
+  .azioni { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(100%, 460px); margin: 0 auto; }
+  .voto {
+    height: 58px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font: 800 26px/1 var(--display); text-transform: uppercase;
+    border: 2px solid var(--inchiostro);
+    background: transparent;
+    transition: transform 140ms var(--uscita), background-color 140ms ease-out;
+  }
+  .voto-si { background: var(--inchiostro); color: var(--carta); }
+  .voto:active { transform: scale(0.97); }
+  .tasto { font: 500 13px/1 var(--testo); opacity: 0.6; display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .voto-no:hover { background: rgba(18, 18, 18, 0.06); }
+    .voto-si:hover { background: #2a2a2a; }
+    .tasto { display: inline; }
+  }
+  .voto:focus-visible, .chiudi:focus-visible, .ricomincia:focus-visible { outline: 3px solid #E5432C; outline-offset: 3px; }
+
+  .fine { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 12px; padding: 16px; }
+  .fine h2 { font: 800 56px/0.9 var(--display); text-transform: uppercase; }
+  .fine p { color: var(--grigio); }
+  .fine ol { list-style: none; padding: 0; font: 800 24px/1.15 var(--display); text-transform: uppercase; }
+  .ricomincia { justify-self: center; margin-top: 8px; padding: 0 22px; height: 48px; border: 2px solid var(--inchiostro); border-radius: 4px; background: transparent; font-weight: 600; }
+
+  /* Il momento del match: il campo di colore della card si allarga a tutto schermo. */
+  .match { position: fixed; inset: 0; z-index: 10; color: var(--m-testo); }
+  .match[hidden] { display: none; }
+  .match-fondo { position: absolute; inset: 0; background: var(--m-fondo); }
+  .match .forma { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.9; }
+  .match-corpo {
+    position: relative; height: 100%;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 72px 20px max(24px, env(safe-area-inset-bottom));
+    max-width: 1240px; margin: 0 auto;
+  }
+  .riga { display: block; overflow: hidden; }
+  .riga > span { display: block; }
+  .match-occhiello { font-size: 15px; font-weight: 600; }
+  .match-parola { font: 800 clamp(120px, 34vw, 360px)/0.8 var(--display); text-transform: uppercase; margin-left: -0.04em; }
+  .match-titolo { font: 800 clamp(34px, 8vw, 72px)/0.9 var(--display); text-transform: uppercase; margin-top: 10px; text-wrap: balance; }
+  .match-nota { margin-top: 12px; font-size: 16px; max-width: 36ch; }
+  .chiudi {
+    margin-top: 24px; align-self: flex-start;
+    height: 54px; padding: 0 24px; border-radius: 4px;
+    border: 2px solid currentColor; background: transparent;
+    font: 800 22px/1 var(--display); text-transform: uppercase;
+    transition: transform 140ms var(--uscita);
+  }
+  .chiudi:active { transform: scale(0.97); }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  @media (min-width: 900px) {
+    .app {
+      grid-template-areas: "testata tavolo" "contatore tavolo" "programma tavolo";
+      grid-template-columns: 340px minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(0, 1fr);
+      column-gap: 48px;
+      padding-top: 28px; padding-bottom: 28px;
+    }
+    .in-cornice .app { padding-top: 76px; }
+    .contatore { grid-template-columns: 1fr 1fr; }
+    .cella { padding: 16px 12px; border-bottom: 1px solid var(--filetto); }
+    .cella + .cella { border-left: 0; }
+    .cella:nth-child(even) { padding-left: 16px; border-left: 1px solid var(--filetto); }
+    .cella:nth-child(n + 3) { border-bottom: 0; }
+    .num { font-size: 72px; }
+    .et { font-size: 14px; }
+    .programma { display: block; padding-top: 22px; border-top: 2px solid var(--inchiostro); margin-top: -1px; }
+    .programma h2 { font: 600 14px/1.2 var(--testo); color: var(--grigio); margin-bottom: 10px; }
+    .programma ol { list-style: none; padding: 0; }
+    .programma li { font: 800 28px/1.05 var(--display); text-transform: uppercase; padding: 6px 0; border-bottom: 1px solid rgba(18,18,18,.2); }
+    .programma .vuoto { font: 500 15px/1.4 var(--testo); color: var(--grigio); text-transform: none; border: 0; }
+    .tavolo { padding-top: 0; gap: 18px; }
+    .match-corpo { padding: 96px 48px 56px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .voto, .chiudi { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="testata">
+    <h1 class="marchio">CineQuorum</h1>
+    <span class="codice">Stanza <b>SERATA-7X2</b></span>
+  </header>
+
+  <section class="contatore" aria-label="La stanza">
+    <div class="cella"><span class="num"><span>4</span></span><span class="et">in sala</span></div>
+    <div class="cella"><span class="num"><span>3</span></span><span class="et">sì per il match</span></div>
+    <div class="cella"><span class="num" id="n-match"><span>0</span></span><span class="et">match</span></div>
+    <div class="cella"><span class="num" id="n-rimasti"><span>10</span></span><span class="et">da votare</span></div>
+  </section>
+
+  <aside class="programma" aria-labelledby="t-programma">
+    <h2 id="t-programma">In programma stasera</h2>
+    <ol id="lista"><li class="vuoto">Ancora niente. Il primo film che arriva a 3 sì finisce&nbsp;qui.</li></ol>
+  </aside>
+
+  <main class="tavolo">
+    <div class="mazzo" id="mazzo"></div>
+    <div class="azioni">
+      <button class="voto voto-no" id="btn-no" aria-label="No, passa"><span class="tasto">←</span>No</button>
+      <button class="voto voto-si" id="btn-si" aria-label="Sì, lo guarderei">Sì<span class="tasto">→</span></button>
+    </div>
+  </main>
+</div>
+
+<div class="match" id="match" role="dialog" aria-modal="true" aria-labelledby="m-parola" hidden>
+  <div class="match-fondo" id="m-fondo"></div>
+  <div class="match-corpo">
+    <p class="match-occhiello riga"><span id="m-conteggio">3 sì su 4</span></p>
+    <h2 class="match-parola riga" id="m-parola"><span>Match</span></h2>
+    <p class="match-titolo riga"><span id="m-titolo"></span></p>
+    <p class="match-nota riga"><span id="m-nota"></span></p>
+    <button class="chiudi" id="m-chiudi">Continua a votare</button>
+  </div>
+</div>
+<p class="sr" aria-live="polite" id="annuncio"></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="comune/stanza.js"></script>
+<script>
+(function () {
+  const S = CQ.creaStanza();
+  const $ = (s) => document.querySelector(s);
+  const mazzo = $("#mazzo");
+
+  // Un campo di colore e una forma per film: la palette di un manifesto, non un poster vero.
+  const COLORI = {
+    alien:    { f: "#141414", t: "#F4F3EF", a: "#E5432C" },
+    lebowski: { f: "#E9B730", t: "#121212", a: "#B33326" },
+    whiplash: { f: "#B33326", t: "#F4F3EF", a: "#121212" },
+    amelie:   { f: "#2E6B3C", t: "#F4F3EF", a: "#E5432C" },
+    madmax:   { f: "#E3712B", t: "#121212", a: "#121212" },
+    coco:     { f: "#F0C9D2", t: "#121212", a: "#E5432C" },
+    parasite: { f: "#1D2D48", t: "#F4F3EF", a: "#8FA7BF" },
+    scott:    { f: "#FFFFFF", t: "#121212", a: "#E5432C" },
+    arrival:  { f: "#C7CBC2", t: "#121212", a: "#121212" },
+    killbill: { f: "#F2CD1C", t: "#121212", a: "#121212" },
+  };
+
+  let swipe = null;
+  let matchAperto = false;
+
+  function creaCard(film, pos) {
+    const c = COLORI[film.id];
+    const el = document.createElement("article");
+    el.className = "card";
+    el.dataset.pos = pos;
+    el.dataset.id = film.id;
+    el.style.setProperty("--fondo", c.f);
+    el.style.setProperty("--testo-card", c.t);
+    el.setAttribute("aria-label", `${film.titolo}, ${film.anno}`);
+    el.innerHTML = `
+      ${CQ.forma(film.id, c.a)}
+      <div class="card-alto"><span class="anno">${film.anno}</span><span class="meta">${film.genere}<br>${film.durata}</span></div>
+      <div></div>
+      <div class="card-basso"><h2 class="titolo">${film.titolo}</h2><p class="sinossi">${film.sinossi}</p></div>
+      <span class="timbro timbro-si" aria-hidden="true">Sì</span>
+      <span class="timbro timbro-no" aria-hidden="true">No</span>`;
+    return el;
+  }
+
+  function cardSotto() { return mazzo.querySelector('.card[data-pos="sotto"]'); }
+
+  function attiva(card) {
+    card.dataset.pos = "sopra";
+    card.removeAttribute("aria-hidden");
+    card.inert = false;
+    const si = card.querySelector(".timbro-si");
+    const no = card.querySelector(".timbro-no");
+    swipe = CQ.creaSwipe(card, {
+      rotazione: 10,
+      alTrascinamento(p, x) {
+        mazzo.classList.toggle("scopre", Math.abs(x) > 0.5);
+        si.style.opacity = Math.max(0, p);
+        no.style.opacity = Math.max(0, -p);
+        const sotto = cardSotto();
+        if (sotto) gsap.set(sotto, { scale: 0.95 + 0.05 * Math.abs(p) });
+      },
+      alDecidere: decidi,
+    });
+  }
+
+  function aggiungiSotto() {
+    const film = S.film(1);
+    if (!film) return;
+    const el = creaCard(film, "sotto");
+    el.setAttribute("aria-hidden", "true");
+    el.inert = true;
+    mazzo.prepend(el);
+    gsap.set(el, { scale: 0.95 });
+  }
+
+  function monta() {
+    mazzo.innerHTML = "";
+    const film = S.film(0);
+    if (!film) return mostraFine();
+    const el = creaCard(film, "sopra");
+    mazzo.append(el);
+    aggiungiSotto();
+    attiva(el);
+    if (!CQ.ridotto()) gsap.from(el, { y: 28, scale: 0.97, duration: 0.55, ease: "expo.out" });
+  }
+
+  function decidi(si) {
+    const sopra = mazzo.querySelector('.card[data-pos="sopra"]');
+    if (sopra) { sopra.dataset.pos = "via"; sopra.style.pointerEvents = "none"; }
+    const esito = S.vota(si);
+    const prossima = cardSotto();
+    if (prossima) {
+      gsap.to(prossima, { scale: 1, duration: CQ.ridotto() ? 0 : 0.35, ease: "expo.out" });
+      attiva(prossima);
+      aggiungiSotto();
+    } else {
+      swipe = null;
+      setTimeout(mostraFine, CQ.ridotto() ? 0 : 320);
+    }
+    $("#n-rimasti span").textContent = S.rimasti();
+    if (esito.match) apriMatch(esito);
+  }
+
+  function rulla(contenitore, valore) {
+    const vecchio = contenitore.querySelector("span");
+    const nuovo = document.createElement("span");
+    nuovo.textContent = valore;
+    if (CQ.ridotto()) { vecchio.replaceWith(nuovo); return; }
+    contenitore.append(nuovo);
+    gsap.timeline({ onComplete: () => { vecchio.remove(); gsap.set(nuovo, { clearProps: "transform" }); } })
+      .to(vecchio, { yPercent: -100, duration: 0.45, ease: "expo.out" }, 0)
+      .fromTo(nuovo, { yPercent: 0 }, { yPercent: -100, duration: 0.45, ease: "expo.out" }, 0);
+  }
+
+  function aggiornaProgramma() {
+    $("#lista").innerHTML = S.match.map((m) => `<li>${m.titolo}</li>`).join("");
+  }
+
+  function apriMatch(esito) {
+    matchAperto = true;
+    const film = esito.film;
+    const c = COLORI[film.id];
+    const box = $("#match");
+    box.style.setProperty("--m-fondo", c.f);
+    box.style.setProperty("--m-testo", c.t);
+    $("#m-fondo").innerHTML = CQ.forma(film.id, c.a);
+    $("#m-conteggio").textContent = `${esito.si} sì su ${S.persone.length}`;
+    $("#m-titolo").textContent = film.titolo;
+    $("#m-nota").textContent = esito.senzaDiTe
+      ? "Tu avevi detto no, ma gli altri tre hanno detto sì. Va in programma lo stesso."
+      : "Maggioranza raggiunta. Finisce in programma e il mazzo va avanti.";
+    $("#annuncio").textContent = `Match: ${film.titolo}, ${esito.si} sì su ${S.persone.length}.`;
+    box.hidden = false;
+
+    // Il campo di colore parte dal rettangolo della card e si apre fino ai bordi.
+    const r = mazzo.getBoundingClientRect();
+    const w = r.height * 3 / 4 > r.width ? r.width : r.height * 3 / 4;
+    const h = w * 4 / 3;
+    const top = r.top + (r.height - h) / 2;
+    const left = r.left + (r.width - w) / 2;
+    const da = `inset(${top}px ${innerWidth - left - w}px ${innerHeight - top - h}px ${left}px round 4px)`;
+
+    const righe = box.querySelectorAll(".riga > span");
+    const pulsante = $("#m-chiudi");
+    const finale = () => { aggiornaProgramma(); rulla($("#n-match"), S.match.length); pulsante.focus({ preventScroll: true }); };
+
+    if (CQ.ridotto()) {
+      gsap.fromTo(box, { opacity: 0 }, { opacity: 1, duration: 0.2, onComplete: finale });
+      return;
+    }
+    gsap.timeline({ onComplete: finale })
+      .fromTo(box, { clipPath: da }, { clipPath: "inset(0px 0px 0px 0px round 0px)", duration: 0.6, ease: "expo.inOut" }, 0.12)
+      // la parola guida, poi il titolo, poi le note: ritardi che si accorciano
+      .fromTo(righe[1], { yPercent: 105 }, { yPercent: 0, duration: 0.6, ease: "expo.out" }, 0.5)
+      .fromTo(righe[2], { yPercent: 105 }, { yPercent: 0, duration: 0.5, ease: "expo.out" }, 0.6)
+      .fromTo([righe[0], righe[3]], { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.68)
+      .fromTo(pulsante, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power1.out" }, 0.74);
+  }
+
+  function chiudiMatch() {
+    const box = $("#match");
+    const fatto = () => { box.hidden = true; gsap.set(box, { clearProps: "all" }); matchAperto = false; };
+    if (CQ.ridotto()) return fatto();
+    gsap.to(box, { opacity: 0, duration: 0.2, ease: "power1.out", onComplete: fatto });
+  }
+
+  function mostraFine() {
+    mazzo.innerHTML = `
+      <div class="fine">
+        <h2>Mazzo finito</h2>
+        <p>${S.match.length ? `${S.match.length} film arrivati a 3 sì:` : "Nessun film è arrivato a 3 sì."}</p>
+        <ol>${S.match.map((m) => `<li>${m.titolo}</li>`).join("")}</ol>
+        <button class="ricomincia" id="ricomincia">Rivota da capo</button>
+      </div>`;
+    $("#ricomincia").addEventListener("click", () => {
+      S.ricomincia();
+      $("#n-rimasti span").textContent = S.rimasti();
+      $("#n-match span").textContent = 0;
+      $("#lista").innerHTML = '<li class="vuoto">Ancora niente. Il primo film che arriva a 3 sì finisce&nbsp;qui.</li>';
+      monta();
+    });
+  }
+
+  function vota(si) { if (!matchAperto && swipe && swipe.attivo) swipe.decidi(si); }
+  $("#btn-si").addEventListener("click", () => vota(true));
+  $("#btn-no").addEventListener("click", () => vota(false));
+  $("#m-chiudi").addEventListener("click", chiudiMatch);
+  document.addEventListener("keydown", (e) => { if (matchAperto && e.key === "Escape") chiudiMatch(); });
+  CQ.tastiera(vota);
+
+  monta();
+})();
+</script>
+</body>
+</html>

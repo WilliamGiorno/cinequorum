@@ -1,4 +1,5 @@
-// CineQuorum — prototipo di design, stato interamente client-side (nessun backend collegato)
+// CineQuorum — prototipo di design, stato interamente client-side (nessun backend collegato).
+// Le animazioni usano GSAP (caricato da index.html). I voti degli altri sono simulati.
 
 const MOVIES = [
   { key: "kill-bill-1", title: "Kill Bill Vol. 1", genre: "Azione", tag: "azione", year: 2003, runtime: "111 min",
@@ -31,10 +32,60 @@ const MOODS = [
   { value: "intenso", label: "Intenso", genres: ["azione", "scifi"] },
   { value: "piangere", label: "Da piangere", genres: ["drammatico"] },
 ];
+const ALTRI_IN_SALA = ["Giulia", "Marco", "Sara"];
+
+// ---------------------------------------------------------------
+// L'aspetto di un film sullo schermo: due toni che sfumano nell'avorio
+// e una forma astratta. Nessun poster vero finché non arriva TMDB;
+// i titoli senza un aspetto proprio usano quello del genere.
+// ---------------------------------------------------------------
+
+const FOTO = {
+  "alien": ["#1F6F64", "#9AD1BF"], "grande-lebowski": ["#D9952B", "#F3D08A"], "whiplash": ["#C63B2E", "#F0A58E"],
+  "amelie": ["#4E8E3A", "#CFE0A0"], "mad-max-fury-road": ["#D4631F", "#F5C07A"], "coco": ["#E2605F", "#F8C8A0"],
+  "parasite": ["#3F6274", "#B5CBD3"], "scott-pilgrim": ["#D9486E", "#F5B8C4"], "arrival": ["#6F8088", "#CED6D6"],
+  "kill-bill-1": ["#E5B81F", "#F6E08C"],
+};
+const FOTO_GENERE = {
+  azione: ["#D4631F", "#F5C07A"], commedia: ["#D9952B", "#F3D08A"], scifi: ["#1F6F64", "#9AD1BF"],
+  drammatico: ["#3F6274", "#B5CBD3"], animazione: ["#E2605F", "#F8C8A0"],
+};
+const FORME = {
+  "alien": `<circle cx="196" cy="132" r="92"/><rect x="40" y="250" width="220" height="6"/>`,
+  "grande-lebowski": `<rect x="0" y="70" width="300" height="34"/><rect x="0" y="124" width="210" height="34"/><rect x="0" y="178" width="120" height="34"/>`,
+  "whiplash": `<polygon points="300,20 300,300 40,300"/>`,
+  "amelie": `<circle cx="96" cy="128" r="58"/><circle cx="206" cy="184" r="30" fill="none" stroke="currentColor" stroke-width="10"/>`,
+  "mad-max-fury-road": `<path d="M60 220 A90 90 0 0 1 240 220 Z"/><rect x="0" y="232" width="300" height="10"/>`,
+  "coco": `<g fill="none" stroke="currentColor" stroke-width="16"><path d="M40 260 A110 110 0 0 1 260 260"/><path d="M80 260 A70 70 0 0 1 220 260"/><path d="M120 260 A30 30 0 0 1 180 260"/></g>`,
+  "parasite": `<polygon points="0,280 0,230 70,230 70,180 140,180 140,130 210,130 210,80 300,80 300,280"/>`,
+  "scott-pilgrim": `<rect x="40" y="60" width="60" height="60"/><rect x="120" y="140" width="60" height="60"/><rect x="200" y="220" width="60" height="60"/>`,
+  "arrival": `<circle cx="150" cy="160" r="96" fill="none" stroke="currentColor" stroke-width="22" stroke-dasharray="470 133" transform="rotate(-70 150 160)"/>`,
+  "kill-bill-1": `<polygon points="0,250 300,90 300,140 0,300"/>`,
+};
+const FORME_GENERE = { azione: "kill-bill-1", commedia: "grande-lebowski", scifi: "alien", drammatico: "whiplash", animazione: "coco" };
+
+function fotoDi(m) { return FOTO[m.key] || FOTO_GENERE[m.tag] || FOTO_GENERE.drammatico; }
+function formaDi(m) {
+  const disegno = FORME[m.key] || FORME[FORME_GENERE[m.tag]] || FORME.alien;
+  return `<svg class="forma" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" fill="currentColor" color="#F3EEE4" aria-hidden="true">${disegno}</svg>`;
+}
+function stileFoto(m) { const [a, b] = fotoDi(m); return `--a:${a};--b:${b}`; }
+
+// ---------------------------------------------------------------
+// Stato
+// ---------------------------------------------------------------
+
+// Quanti degli altri in sala dicono sì a un titolo: finto, finché non c'è il backend.
+function simulaAltriSi() {
+  const r = Math.random();
+  return r < 0.3 ? 0 : r < 0.6 ? 1 : r < 0.9 ? 2 : 3;
+}
+function creaMazzo(film) {
+  return film.map((m, i) => ({ ...m, id: i, status: "pending", othersYes: simulaAltriSi() })); // pending | passed | rented | vetoed
+}
 
 const state = {
-  deck: MOVIES.map((m, i) => ({ ...m, id: i, status: "pending" })), // pending | passed | rented
-  currentIndex: 0,
+  deck: creaMazzo(MOVIES),
   matches: [],
   threshold: 3,
   people: 4,
@@ -43,16 +94,22 @@ const state = {
   sessionId: null,
 };
 
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const ridotto = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
 // ---------------------------------------------------------------
 // Navigazione tra schermate
 // ---------------------------------------------------------------
 
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-
 function showScreen(id) {
+  const eraInSala = $("#view-room").classList.contains("is-active");
+  if (eraInSala && id !== "view-room") lasciaSala();
   $$(".screen").forEach((el) => el.classList.toggle("is-active", el.id === id));
+  document.body.classList.toggle("in-sala", id === "view-room");
   window.scrollTo({ top: 0 });
+  if (id === "view-room") entraInSala();
   if (id === "view-summary") renderSummary();
   if (id === "view-history") renderHistory();
 }
@@ -62,12 +119,24 @@ $("#btn-join-room").addEventListener("click", () => showScreen("view-join"));
 $("#btn-back-landing").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-create-back").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-join-back").addEventListener("click", () => showScreen("view-landing"));
-$("#btn-end-session").addEventListener("click", () => showScreen("view-summary"));
+$("#btn-end-session").addEventListener("click", () => { chiudiProgramma(); showScreen("view-summary"); });
 $("#btn-summary-wordmark").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-open-history").addEventListener("click", () => showScreen("view-history"));
 $("#btn-history-wordmark").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-history-back").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-summary-to-history").addEventListener("click", () => showScreen("view-history"));
+$("#btn-back-to-room").addEventListener("click", () => showScreen("view-room"));
+
+// ---------------------------------------------------------------
+// Home: lo schermo in piccolo mostra un match di esempio
+// ---------------------------------------------------------------
+
+function buildHomeScreen() {
+  const esempio = MOVIES.find((m) => m.key === "grande-lebowski");
+  const el = $("#home-schermo");
+  el.setAttribute("style", stileFoto(esempio));
+  el.innerHTML = `${formaDi(esempio)}<p>Stasera si guarda</p><strong>${esempio.title}</strong>`;
+}
 
 // ---------------------------------------------------------------
 // Join: chi arriva da un invito lascia solo il nome, nessun account
@@ -77,7 +146,9 @@ const joinNameInput = $("#join-name");
 const joinSubmitBtn = $("#btn-join-submit");
 
 joinNameInput.addEventListener("input", () => {
-  joinSubmitBtn.disabled = joinNameInput.value.trim().length === 0;
+  const name = joinNameInput.value.trim();
+  joinSubmitBtn.disabled = name.length === 0;
+  $("#join-seat-name").textContent = name || "Tu"; // la tua poltrona prende il nome mentre lo scrivi
 });
 
 $("#join-form").addEventListener("submit", (e) => {
@@ -85,28 +156,8 @@ $("#join-form").addEventListener("submit", (e) => {
   const name = joinNameInput.value.trim();
   if (!name) return;
   state.participantName = name;
-  $("#stat-you").textContent = name;
   showScreen("view-room");
 });
-
-// ---------------------------------------------------------------
-// Muro della landing: genera dorsi colorati come texture d'ambiente
-// ---------------------------------------------------------------
-
-function buildShelfWall() {
-  const wall = $("#shelf-wall");
-  const colors = ["var(--tag-azione)", "var(--tag-commedia)", "var(--tag-scifi)", "var(--tag-drammatico)", "var(--tag-animazione)"];
-  const count = 60;
-  for (let i = 0; i < count; i++) {
-    const spine = document.createElement("div");
-    spine.className = "spine";
-    const h = 55 + Math.random() * 45;
-    spine.style.height = h + "%";
-    spine.style.background = colors[i % colors.length];
-    spine.style.animationDelay = (i * 0.015) + "s";
-    wall.appendChild(spine);
-  }
-}
 
 // ---------------------------------------------------------------
 // Creazione stanza: i filtri dell'host generano il mazzo
@@ -119,7 +170,7 @@ function buildChip(container, value, label, name, type = "checkbox") {
   container.appendChild(chipLabel);
 }
 
-let filterMode = "genre"; // "genre" | "mood" — quale fieldset guida la selezione dei generi
+let filterMode = "genre"; // "genre" | "mood" — quale gruppo guida la selezione dei generi
 
 function getEffectiveGenres() {
   if (filterMode === "mood") {
@@ -147,7 +198,7 @@ function updateCreateRoomCount() {
   const note = $("#create-room-count");
   const submitBtn = $('#create-room-form button[type="submit"]');
   const excludedNote = excludedCount > 0 ? ` (${excludedCount} già vist${excludedCount === 1 ? "o" : "i"} insieme, esclus${excludedCount === 1 ? "o" : "i"})` : "";
-  note.textContent = count === 0 ? "Nessun titolo corrisponde a questi filtri — allargate la ricerca." : `${count} titol${count === 1 ? "o" : "i"} sullo scaffale con questi filtri${excludedNote}.`;
+  note.textContent = count === 0 ? "Nessun titolo corrisponde a questi filtri: allargate la ricerca." : `${count} titol${count === 1 ? "o" : "i"} nel mazzo con questi filtri${excludedNote}.`;
   note.classList.toggle("is-warning", count === 0);
   submitBtn.disabled = count === 0;
 }
@@ -200,165 +251,387 @@ function initCreateRoomForm() {
     state.threshold = mode === "unanimita" ? state.people : Math.ceil((state.people + 1) / 2);
     state.matches = [];
     state.sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    state.deck = filterCatalog(genres, yearFrom, yearTo).map((m, i) => ({ ...m, id: i, status: "pending" }));
+    state.deck = creaMazzo(filterCatalog(genres, yearFrom, yearTo));
     shuffleDeck();
-    state.currentIndex = 0;
-
     state.participantName = "Host";
-    $("#stat-you").textContent = state.participantName;
-    $("#shelf-rail-count").textContent = `Scaffale · ${state.deck.length} titol${state.deck.length === 1 ? "o" : "i"}`;
-    $("#stat-threshold").textContent = mode === "unanimita" ? `${state.threshold} sì (tutti)` : `${state.threshold} sì`;
-    $("#stat-providers").textContent = providers.length === 0 ? "tutti" : providers.join(", ");
+    sala.ultimo = null;
 
-    updateStats();
-    renderTapeList();
-    renderStage();
-    renderMatches();
     showScreen("view-room");
   });
 }
 
 // ---------------------------------------------------------------
-// Stanza: scaffale laterale + custodia estratta
+// Il motore dello swipe.
+// Tracciamento 1:1 (transform scritto sul solo elemento trascinato),
+// rilascio con la velocità del gesto, decisione su distanza O velocità,
+// ritorno veloce con un filo di rimbalzo. Interrompibile: se riprendi
+// la card mentre torna al centro, riparte da dov'è.
 // ---------------------------------------------------------------
 
-function renderTapeList() {
-  const list = $("#tape-list");
-  list.innerHTML = "";
-  state.deck.forEach((movie) => {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.className = "tape-spine";
-    btn.style.setProperty("--spine-color", `var(--tag-${movie.tag})`);
-    btn.dataset.id = movie.id;
-    if (movie.id === state.deck[state.currentIndex]?.id) btn.classList.add("is-selected");
-    if (movie.status !== "pending") btn.classList.add("is-gone");
-    if (movie.status === "vetoed") btn.classList.add("is-vetoed");
-    if (state.matches.some((m) => m.id === movie.id)) btn.classList.add("is-matched");
-    const statusLabel = { pending: "disponibile", rented: "hai detto sì", passed: "hai detto no", vetoed: "vietato per stasera" }[movie.status];
-    btn.setAttribute("aria-label", `${movie.title}, ${statusLabel}`);
-    btn.innerHTML = `<span class="tape-title">${movie.status === "vetoed" ? "🚫 " : ""}${movie.title}</span>`;
-    btn.addEventListener("click", () => selectMovie(movie.id));
-    li.appendChild(btn);
-    list.appendChild(li);
+function creaSwipe(card, opzioni) {
+  const o = Object.assign({
+    rotazione: 7,           // gradi a fine corsa: è uno schermo, ruota poco
+    soglia: 0.3,            // frazione della larghezza per decidere
+    velocita: 650,          // px/s per decidere con un colpo secco
+    pesoY: 0.2,             // quanto segue il dito in verticale
+    alTrascinamento: () => {},
+    alDecidere: () => {},
+  }, opzioni);
+
+  let attivo = true;
+  let premuto = false;
+  let inizio = { x: 0, y: 0 };
+  let campioni = [];
+  const larghezza = () => card.offsetWidth || 300;
+
+  function avanzamento() {
+    const x = gsap.getProperty(card, "x");
+    o.alTrascinamento(clamp(x / (larghezza() * o.soglia), -1, 1), x);
+  }
+
+  function giu(e) {
+    if (!attivo || (e.pointerType === "mouse" && e.button !== 0)) return;
+    premuto = true;
+    gsap.killTweensOf(card);
+    const x0 = gsap.getProperty(card, "x");
+    const y0 = gsap.getProperty(card, "y");
+    inizio = { x: e.clientX - x0, y: e.clientY - y0 / o.pesoY };
+    campioni = [{ t: performance.now(), x: x0, y: y0 }];
+    card.setPointerCapture(e.pointerId);
+    card.classList.add("in-presa");
+  }
+
+  function muovi(e) {
+    if (!premuto) return;
+    const x = e.clientX - inizio.x;
+    const y = (e.clientY - inizio.y) * o.pesoY;
+    gsap.set(card, { x, y, rotation: (x / larghezza()) * o.rotazione * 0.9 });
+    avanzamento();
+    const t = performance.now();
+    campioni.push({ t, x, y });
+    while (campioni.length > 2 && t - campioni[0].t > 90) campioni.shift();
+  }
+
+  function su(e) {
+    if (!premuto) return;
+    premuto = false;
+    card.classList.remove("in-presa");
+    if (card.hasPointerCapture && card.hasPointerCapture(e.pointerId)) card.releasePointerCapture(e.pointerId);
+    const x = gsap.getProperty(card, "x");
+    const primo = campioni[0];
+    const ultimo = campioni[campioni.length - 1];
+    const dt = Math.max(16, ultimo.t - primo.t) / 1000;
+    const vx = (ultimo.x - primo.x) / dt;
+    const vy = (ultimo.y - primo.y) / dt;
+    const perDistanza = Math.abs(x) > larghezza() * o.soglia;
+    const perColpo = Math.abs(vx) > o.velocita && Math.sign(vx) === Math.sign(x) && Math.abs(x) > 16;
+    if (perDistanza || perColpo) vola(Math.sign(x) || 1, vx, vy);
+    else torna();
+  }
+
+  function torna() {
+    gsap.to(card, {
+      x: 0, y: 0, rotation: 0,
+      duration: ridotto() ? 0.15 : 0.42,
+      ease: ridotto() ? "power2.out" : "back.out(1.6)",
+      onUpdate: avanzamento,
+    });
+  }
+
+  function vola(dir, vx = dir * 1500, vy = 0) {
+    if (!attivo) return;
+    attivo = false;
+    gsap.killTweensOf(card);
+    const x = gsap.getProperty(card, "x");
+    const y = gsap.getProperty(card, "y");
+    o.alDecidere(dir > 0);
+    if (ridotto()) {
+      gsap.to(card, { opacity: 0, duration: 0.18, ease: "power1.out", onComplete: () => card.remove() });
+      return;
+    }
+    // la card esce alla velocità con cui il dito l'ha lanciata (minimo 1400 px/s)
+    const fine = dir * (window.innerWidth * 0.6 + larghezza() * 1.1);
+    const v = Math.max(Math.abs(vx), 1400);
+    const durata = clamp((Math.abs(fine - x) / v) * 1.6, 0.22, 0.5);
+    gsap.to(card, {
+      x: fine,
+      y: y + clamp(vy, -900, 900) * durata * 0.5,
+      rotation: dir * (o.rotazione + 10),
+      duration: durata,
+      ease: "power1.out",
+      onComplete: () => card.remove(),
+    });
+  }
+
+  card.addEventListener("pointerdown", giu);
+  card.addEventListener("pointermove", muovi);
+  card.addEventListener("pointerup", su);
+  card.addEventListener("pointercancel", su);
+  card.addEventListener("lostpointercapture", su);
+
+  return {
+    // voto da pulsante o tastiera: nessun rimbalzo, nessuna forza applicata dal dito
+    decidi(si) { vola(si ? 1 : -1); },
+    disattiva() { attivo = false; },
+    get attivo() { return attivo; },
+  };
+}
+
+// ---------------------------------------------------------------
+// La sala: lo schermo con il mazzo, la fila di poltrone, i comandi
+// ---------------------------------------------------------------
+
+const schermo = $("#schermo");
+const sala = {
+  swipe: null,
+  corrente: null,        // il film sullo schermo
+  ultimo: null,          // l'ultimo voto, per poterlo riavvolgere
+  matchAperto: false,
+  fineInSospeso: false,  // il mazzo è finito proprio su un match: la fine aspetta che riaccendi le luci
+  sequenza: null,        // la sequenza luci in corso (spegnimento o riaccensione)
+  timerVoti: [],
+  timerFine: null,
+  timerMatch: null,
+};
+
+const pendenti = () => state.deck.filter((m) => m.status === "pending");
+const cardSotto = () => schermo.querySelector('.card[data-pos="sotto"]');
+const cardSopra = () => schermo.querySelector('.card[data-pos="sopra"]');
+
+function creaCard(film, pos) {
+  const el = document.createElement("article");
+  el.className = "card riquadro";
+  el.dataset.pos = pos;
+  el.dataset.id = film.id;
+  el.setAttribute("style", stileFoto(film));
+  el.setAttribute("aria-label", `${film.title}, ${film.year}`);
+  el.innerHTML = `
+    ${formaDi(film)}
+    <span class="etichetta etichetta-si" aria-hidden="true">Sì, lo guarderei</span>
+    <span class="etichetta etichetta-no" aria-hidden="true">No, passo</span>
+    <div class="card-testo">
+      <p class="card-meta">${film.genre} · ${film.year} · ${film.runtime}</p>
+      <h2 class="titolo">${film.title}</h2>
+      <p class="sinossi">${film.synopsis}</p>
+    </div>
+    <div class="velo" aria-hidden="true"></div>`;
+  return el;
+}
+
+function attiva(card) {
+  card.dataset.pos = "sopra";
+  card.removeAttribute("aria-hidden");
+  card.inert = false;
+  sala.corrente = state.deck.find((m) => m.id === Number(card.dataset.id));
+  const si = card.querySelector(".etichetta-si");
+  const no = card.querySelector(".etichetta-no");
+  sala.swipe = creaSwipe(card, {
+    alTrascinamento(p, x) {
+      // tutto deriva dallo stesso valore: etichette e card successiva che affiora
+      schermo.classList.toggle("scopre", Math.abs(x) > 0.5);
+      si.style.opacity = Math.max(0, p);
+      no.style.opacity = Math.max(0, -p);
+      const s = cardSotto();
+      if (s) {
+        gsap.set(s, { scale: 0.94 + 0.04 * Math.abs(p) });
+        gsap.set(s.querySelector(".velo"), { opacity: 0.6 - 0.35 * Math.abs(p) });
+      }
+    },
+    alDecidere: (si) => registra(si ? "rented" : "passed"),
   });
 }
 
-function selectMovie(id) {
-  const idx = state.deck.findIndex((m) => m.id === id);
-  if (idx === -1 || state.deck[idx].status !== "pending") return;
-  state.currentIndex = idx;
-  renderStage();
-  renderTapeList();
+function aggiungiSotto() {
+  const film = pendenti()[1];
+  if (!film) return;
+  const el = creaCard(film, "sotto");
+  el.setAttribute("aria-hidden", "true");
+  el.inert = true;
+  schermo.prepend(el);
+  gsap.set(el, { scale: 0.94 });
+  gsap.set(el.querySelector(".velo"), { opacity: 0.6 });
 }
 
-function currentMovie() {
-  return state.deck[state.currentIndex];
+function togliCard() {
+  $$(".card", schermo).forEach((n) => { gsap.killTweensOf(n); n.remove(); });
 }
 
-function nextPendingIndex(fromIndex) {
-  for (let i = 0; i < state.deck.length; i++) {
-    const idx = (fromIndex + i) % state.deck.length;
-    if (state.deck[idx].status === "pending") return idx;
-  }
-  return -1;
-}
-
-function renderStage() {
-  const stage = $("#counter-stage");
-  const movie = currentMovie();
-
-  if (!movie || movie.status !== "pending") {
-    const idx = nextPendingIndex(0);
-    if (idx === -1) {
-      const hasMatches = state.matches.length > 0;
-      stage.innerHTML = `
-        <div class="stage-empty">
-          <div class="stage-empty-icon">📼</div>
-          <h3>Scaffale finito</h3>
-          <p>Avete visto tutte le custodie disponibili stasera${hasMatches ? "." : ", e nessun match è scattato."}</p>
-          <div class="stage-empty-actions">
-            ${hasMatches ? `<button class="btn btn-primary" id="btn-view-summary">Vedi il riepilogo</button>` : ""}
-            <button class="btn btn-ghost" id="btn-new-deck">Apri un nuovo mazzo</button>
-          </div>
-        </div>`;
-      $("#btn-new-deck").addEventListener("click", openNewDeck);
-      if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
-      return;
-    }
-    state.currentIndex = idx;
-  }
-
-  const m = currentMovie();
-  stage.innerHTML = `
-    <div class="vhs-case" style="--case-color: var(--tag-${m.tag})">
-      <div class="vhs-case-art">
-        <span class="vhs-case-genre">${m.genre}</span>
-        <h2 class="vhs-case-title">${m.title}</h2>
-      </div>
-      <div class="vhs-case-body">
-        <div class="vhs-case-meta"><span>${m.year}</span><span>·</span><span>${m.runtime}</span></div>
-        <p class="vhs-case-synopsis">${m.synopsis}</p>
-      </div>
-    </div>
-    <div class="stage-actions">
-      <button class="stage-btn stage-btn-pass" id="btn-pass">✕ Pass</button>
-      <button class="stage-btn stage-btn-rent" id="btn-rent">▷ Noleggia</button>
-    </div>
-    <p class="stage-hint">i tuoi sì sono privati — si vede solo il match aggregato</p>
-    <button class="stage-veto" id="btn-veto" title="Lo toglie dallo scaffale per tutti, per questa sessione">🚫 Vieta questo titolo per stasera</button>
-  `;
-
-  $("#btn-pass").addEventListener("click", () => decide("passed"));
-  $("#btn-rent").addEventListener("click", () => decide("rented"));
-  $("#btn-veto").addEventListener("click", vetoCurrent);
-}
-
-function decide(status) {
-  const m = currentMovie();
-  if (!m) return;
-  m.status = status;
-
-  if (status === "rented" && Math.random() < 0.5 && !state.matches.some((x) => x.id === m.id)) {
-    registerMatch(m);
-  }
-
+// Monta lo schermo dallo stato: la prima card in attesa sopra, la seconda sotto.
+function monta() {
+  togliCard();
+  sala.swipe = null;
+  sala.corrente = null;
+  $("#fine").hidden = true;
+  const film = pendenti()[0];
+  if (!film) { mostraFine(); return null; }
+  const el = creaCard(film, "sopra");
+  schermo.append(el);
+  aggiungiSotto();
+  attiva(el);
   updateStats();
-  renderTapeList();
-  renderStage();
+  simulaVoti();
+  return el;
 }
 
+// Un'entrata sola: la card sale al suo posto. Niente opacità da zero, il contenuto c'è subito.
+function entra(el) {
+  if (el && !ridotto()) gsap.from(el, { y: 18, scale: 0.96, duration: 0.8, ease: "expo.out" });
+}
+
+function entraInSala() {
+  renderFila();
+  renderMatches();
+  $("#stat-you").textContent = state.participantName === "Host" ? "Host" : state.participantName;
+  $("#stat-people").textContent = `${state.people} persone`;
+  $("#stat-threshold").textContent = `${state.threshold} sì su ${state.people}`;
+  $("#stat-providers").textContent = state.filters.providers.length === 0 ? "tutti" : state.filters.providers.join(", ");
+  $("#cortesia").innerHTML = state.deck.length <= 12 ? "<i></i>".repeat(state.deck.length) : "";
+  entra(monta());
+}
+
+function lasciaSala() {
+  chiudiMatch(true);
+  chiudiProgramma();
+  [...sala.timerVoti, sala.timerFine, sala.timerMatch].forEach(clearTimeout);
+  sala.timerVoti = [];
+  sala.fineInSospeso = false;
+}
+
+// Un voto (sì, no) o un veto sul film che è sullo schermo.
+function registra(status) {
+  const film = sala.corrente;
+  if (!film) return;
+  const via = cardSopra();
+  if (via) { via.dataset.pos = "via"; via.style.pointerEvents = "none"; }
+  film.status = status;
+
+  const totale = film.othersYes + (status === "rented" ? 1 : 0);
+  const scatta = status !== "vetoed" && totale >= state.threshold && !state.matches.some((x) => x.id === film.id);
+  sala.ultimo = { film, match: scatta, dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
+  if (scatta) registerMatch(film, totale);
+  if (status !== "vetoed") $(".poltrona.tu", $("#fila"))?.classList.add("votato");
+
+  const r = ridotto();
+  const prossima = cardSotto();
+  if (prossima) {
+    gsap.to(prossima, { scale: 1, duration: r ? 0 : 0.5, ease: "expo.out" });
+    gsap.to(prossima.querySelector(".velo"), { opacity: 0, duration: r ? 0.15 : 0.45, ease: "power2.out" });
+    attiva(prossima);
+    aggiungiSotto();
+    sala.timerVoti.push(setTimeout(simulaVoti, 450));
+  } else {
+    sala.swipe = null;
+    sala.corrente = null;
+    if (scatta) sala.fineInSospeso = true;
+    else sala.timerFine = setTimeout(mostraFine, r ? 0 : 450);
+  }
+  updateStats();
+  if (scatta) sala.timerMatch = setTimeout(() => apriMatch(film, totale, status !== "rented"), r ? 0 : 220);
+}
+
+const occupato = () => sala.matchAperto || document.body.classList.contains("programma-aperto");
+
+function vota(si) {
+  if (!occupato() && sala.swipe && sala.swipe.attivo) sala.swipe.decidi(si);
+}
+
+// Il veto toglie il film dal mazzo per tutti, per questa serata: la card scende ed esce.
 function vetoCurrent() {
-  const m = currentMovie();
-  if (!m) return;
-  m.status = "vetoed";
-  updateStats();
-  renderTapeList();
-  renderStage();
+  if (occupato() || !sala.swipe || !sala.swipe.attivo) return;
+  const card = cardSopra();
+  sala.swipe.disattiva();
+  gsap.killTweensOf(card);
+  gsap.to(card, { y: 40, scale: 0.92, opacity: 0, duration: ridotto() ? 0.15 : 0.3, ease: "power2.out", onComplete: () => card.remove() });
+  $("#annuncio").textContent = `${sala.corrente.title} è vietato per stasera.`;
+  registra("vetoed");
 }
 
-function registerMatch(movie) {
-  movie.voteCount = state.threshold + Math.floor(Math.random() * (state.people - state.threshold + 1));
+// Riavvolgi: annulla l'ultimo voto (o veto). Un match già scattato resta valido.
+function riavvolgi() {
+  if (occupato() || !sala.ultimo || sala.ultimo.match) return;
+  const { film, dir } = sala.ultimo;
+  sala.ultimo = null;
+  clearTimeout(sala.timerFine);
+  film.status = "pending";
+  const el = monta();
+  if (el && !ridotto()) {
+    // la card torna da dove era uscita
+    if (dir) gsap.from(el, { x: dir * (window.innerWidth * 0.6 + el.offsetWidth), rotation: dir * 14, duration: 0.55, ease: "expo.out" });
+    else gsap.from(el, { y: 40, scale: 0.92, duration: 0.45, ease: "expo.out" });
+  }
+  $("#annuncio").textContent = `Voto annullato: ${film.title} torna sullo schermo.`;
+}
+
+function registerMatch(movie, totale) {
+  movie.voteCount = totale;
   state.matches.unshift(movie);
   renderMatches();
   saveHistorySession();
-  celebrateMatch(movie);
+}
+
+// La fila: una poltrona a testa. La spia dice chi ha già votato il film sullo schermo, non cosa ha votato.
+function renderFila() {
+  const tu = state.participantName === "Host" ? "Tu" : state.participantName;
+  $("#fila").innerHTML = [tu, ...ALTRI_IN_SALA]
+    .map((nome, i) => `<li class="poltrona${i === 0 ? " tu" : ""}"><i class="spia"></i><span class="schienale"></span><span class="nome">${nome}</span></li>`)
+    .join("");
+}
+
+function simulaVoti() {
+  sala.timerVoti.forEach(clearTimeout);
+  sala.timerVoti = [];
+  const sedie = $$(".poltrona", $("#fila"));
+  sedie.forEach((s) => s.classList.remove("votato"));
+  sedie.slice(1).forEach((s) => {
+    if (Math.random() < 0.35) s.classList.add("votato");
+    else sala.timerVoti.push(setTimeout(() => { s.classList.add("votato"); descriviFila(); }, 1200 + Math.random() * 6000));
+  });
+  descriviFila();
+}
+
+function descriviFila() {
+  const n = $$(".poltrona.votato", $("#fila")).length;
+  $("#fila").setAttribute("aria-label", `In sala: ${state.people} persone. Hanno già votato questo film: ${n}.`);
 }
 
 function renderMatches() {
   const list = $("#match-list");
+  $("#n-match").textContent = state.matches.length;
   if (state.matches.length === 0) {
-    list.innerHTML = `<li class="match-empty">Ancora nessun match — continuate a swipare.</li>`;
+    list.innerHTML = `<li class="elenco-vuoto">Ancora niente. Quando un film raggiunge la soglia, lo trovi&nbsp;qui.</li>`;
     return;
   }
   list.innerHTML = state.matches
-    .map((m) => `<li class="match-item"><span class="match-dot" aria-hidden="true"></span>${m.title}</li>`)
+    .map((m) => `<li style="${stileFoto(m)}"><i></i><span><b>${m.title}</b><small>${m.voteCount} sì su ${state.people} · ${m.genre} · ${m.runtime}</small></span></li>`)
     .join("");
 }
 
 function updateStats() {
-  const remaining = state.deck.filter((m) => m.status === "pending").length;
-  $("#stat-remaining").textContent = remaining;
+  $("#stat-remaining").textContent = pendenti().length;
+  $$("#cortesia i").forEach((d, i) => d.classList.toggle("spenta", state.deck[i].status !== "pending"));
+  $("#btn-rewind").disabled = !sala.ultimo || sala.ultimo.match;
+  const finito = pendenti().length === 0;
+  $("#btn-rent").disabled = $("#btn-pass").disabled = $("#btn-veto").disabled = finito;
+}
+
+function mostraFine() {
+  togliCard();
+  sala.timerVoti.forEach(clearTimeout);
+  $$(".poltrona", $("#fila")).forEach((s) => s.classList.remove("votato"));
+  updateStats();
+  const hasMatches = state.matches.length > 0;
+  const fine = $("#fine");
+  fine.innerHTML = `
+    <h2>Fine del mazzo</h2>
+    <p>Avete visto tutti i film disponibili stasera${hasMatches ? "." : ", e nessun match è scattato."}</p>
+    <div class="fine-azioni">
+      ${hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : ""}
+      <button class="btn btn-secondario" id="btn-new-deck">Rimescola il mazzo</button>
+    </div>`;
+  $("#btn-new-deck").addEventListener("click", openNewDeck);
+  if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
+  fine.hidden = false;
+  if (!ridotto()) gsap.fromTo(fine, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.45, ease: "expo.out" });
 }
 
 // ---------------------------------------------------------------
@@ -374,91 +647,150 @@ function shuffleDeck() {
 }
 
 function openNewDeck() {
-  // i match restano validi e i titoli vietati restano fuori — solo i "pass" tornano in gioco
+  // i match restano validi e i titoli vietati restano fuori — solo i "no" tornano in gioco
   const matchedIds = new Set(state.matches.map((m) => m.id));
   const resettable = state.deck.filter((m) => !matchedIds.has(m.id) && m.status !== "vetoed");
   const toReset = resettable.length > 0 ? resettable : state.deck.filter((m) => m.status !== "vetoed");
-  toReset.forEach((m) => (m.status = "pending"));
+  toReset.forEach((m) => { m.status = "pending"; m.othersYes = simulaAltriSi(); });
 
   shuffleDeck();
-  state.currentIndex = 0;
-  updateStats();
-  renderTapeList();
-  renderStage();
+  sala.ultimo = null;
+  entra(monta());
 }
 
 // ---------------------------------------------------------------
-// Il momento del match: lampo "cambio canale", coriandoli a nastro,
-// custodia ingrandita col timbro da noleggio.
+// Il momento del match: le luci di sala si spengono piano, come
+// quando parte il film. Resta acceso solo lo schermo, con il titolo
+// scelto. "Riaccendi le luci" riporta al mazzo.
 // ---------------------------------------------------------------
 
-const CONFETTI_COLORS = ["var(--tag-azione)", "var(--tag-commedia)", "var(--tag-scifi)", "var(--tag-drammatico)", "var(--tag-animazione)", "var(--gold-500)"];
+function apriMatch(film, totale, senzaDiTe) {
+  if (!$("#view-room").classList.contains("is-active")) return;
+  sala.matchAperto = true;
+  chiudiProgramma();
+  const pro = $("#proiezione");
+  pro.setAttribute("style", stileFoto(film));
+  pro.querySelector(".forma")?.remove();
+  pro.insertAdjacentHTML("afterbegin", formaDi(film));
+  $("#p-titolo").textContent = film.title;
+  $("#p-voti").textContent = `${totale} sì su ${state.people}. ${state.filters.mode === "unanimita" ? "Tutti d'accordo." : "Maggioranza raggiunta."}`;
+  $("#m-nota").textContent = senzaDiTe
+    ? "Tu avevi detto no, ma la sala ha deciso così. Lo trovi in programma."
+    : "È in programma. Il resto del mazzo vi aspetta.";
+  $("#annuncio").textContent = `Match: ${film.title}, ${totale} sì su ${state.people}.`;
 
-function spawnConfetti() {
-  const field = $("#confetti-field");
-  field.innerHTML = "";
-  const count = 46;
-  for (let i = 0; i < count; i++) {
-    const piece = document.createElement("span");
-    piece.className = "confetti-piece";
-    piece.style.left = Math.random() * 100 + "%";
-    piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
-    piece.style.animationDuration = 1.5 + Math.random() * 1 + "s";
-    piece.style.animationDelay = Math.random() * 0.5 + "s";
-    field.appendChild(piece);
+  const zonaVoto = $("#zona-voto");
+  const zonaMatch = $("#zona-match");
+  const pulsante = $("#btn-celebration-continue");
+  const card = $$(".card", schermo);
+  const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti")];
+  zonaVoto.inert = true;
+  pro.hidden = false;
+  zonaMatch.hidden = false;
+  if (sala.sequenza) sala.sequenza.kill();
+
+  if (ridotto()) {
+    gsap.set(card, { opacity: 0 });
+    gsap.set(zonaVoto, { opacity: 0 });
+    gsap.set("#fila", { filter: "brightness(0.36)" });
+    gsap.set(righe, { opacity: 1, y: 0 });
+    gsap.set(pro, { scale: 1 });
+    gsap.fromTo(["#luci", pro, zonaMatch], { opacity: 0 }, { opacity: (i) => (i === 0 ? 0.9 : 1), duration: 0.2, onComplete: () => pulsante.focus({ preventScroll: true }) });
+    return;
   }
+
+  const LENTO = 2.2; // il tempo di un dimmer di sala
+  sala.sequenza = gsap.timeline({ onComplete: () => pulsante.focus({ preventScroll: true }) })
+    // la sala: pareti, poltrone e comandi scendono insieme, piano
+    .to("#luci", { opacity: 0.9, duration: LENTO, ease: "sine.inOut" }, 0)
+    .to("#fila", { filter: "brightness(0.36)", duration: LENTO, ease: "sine.inOut" }, 0)
+    .to(zonaVoto, { opacity: 0, duration: 0.7, ease: "power1.out" }, 0)
+    // lo schermo: il mazzo lascia il posto al film scelto, che resta acceso
+    .to(card, { opacity: 0, duration: 0.4, ease: "power1.out" }, 0)
+    .fromTo(pro, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.1)
+    // i titoli: il titolo guida, le altre due righe lo seguono da vicino
+    .fromTo(righe[1], { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.55)
+    .fromTo(righe[0], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.75)
+    .fromTo(righe[2], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.95)
+    // mentre il buio si completa lo schermo si avvicina appena
+    .to(pro, { scale: 1.035, duration: LENTO - 0.9, ease: "sine.inOut" }, 1.0)
+    // a luci quasi spente arriva il comando per tornare a votare
+    .fromTo(zonaMatch, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.6, ease: "power2.out" }, 1.5);
 }
 
-let celebrationLastFocused = null;
-
-function celebrateMatch(movie) {
-  const flash = $("#channel-flash");
-  const overlay = $("#match-celebration");
-  const art = $("#celebration-art");
-
-  art.style.setProperty("--case-color", `var(--tag-${movie.tag})`);
-  $("#celebration-genre").textContent = movie.genre;
-  $("#celebration-title").textContent = movie.title;
-  $("#celebration-copy").textContent = `${state.threshold} sì su ${state.people}: siete tutti d'accordo, stasera si guarda questo.`;
-
-  flash.classList.remove("is-active");
-  void flash.offsetWidth; // riavvia l'animazione anche su match consecutivi
-  flash.classList.add("is-active");
-
-  spawnConfetti();
-  // se un match arriva mentre il dialog precedente è ancora aperto, non perdere
-  // il riferimento al vero elemento di partenza sovrascrivendolo col bottone del dialog
-  if (!overlay.classList.contains("is-visible")) {
-    celebrationLastFocused = document.activeElement;
-  }
-  // il resto della pagina non deve restare raggiungibile da tastiera mentre il dialog è aperto
-  $$(".screen").forEach((el) => (el.inert = true));
-  overlay.classList.add("is-visible");
-  overlay.setAttribute("aria-hidden", "false");
-  $("#btn-celebration-continue").focus();
+function chiudiMatch(subito = false) {
+  if (!sala.matchAperto) return;
+  const pro = $("#proiezione");
+  const zonaVoto = $("#zona-voto");
+  const zonaMatch = $("#zona-match");
+  const card = $$(".card", schermo);
+  if (sala.sequenza) sala.sequenza.kill();
+  const fatto = () => {
+    pro.hidden = true;
+    zonaMatch.hidden = true;
+    zonaVoto.inert = false;
+    gsap.set(["#luci", "#fila", pro, zonaVoto, zonaMatch, ...card], { clearProps: "opacity,filter,transform" });
+    const s = cardSotto();
+    if (s) gsap.set(s, { scale: 0.94 }); // la card sotto tiene la sua scala ridotta
+    sala.matchAperto = false;
+    if (subito) return;
+    if (sala.fineInSospeso) { sala.fineInSospeso = false; mostraFine(); }
+    // il numero in alto fa un piccolo scatto: il film è arrivato in programma
+    if (!ridotto()) gsap.fromTo("#n-match", { scale: 1.35 }, { scale: 1, duration: 0.45, ease: "back.out(2.5)" });
+    const dopo = pendenti().length ? $("#btn-rent") : $("#fine button");
+    dopo?.focus({ preventScroll: true });
+  };
+  if (subito || ridotto()) return fatto();
+  // le luci tornano su più in fretta di come sono scese
+  sala.sequenza = gsap.timeline({ onComplete: fatto })
+    .to("#luci", { opacity: 0, duration: 0.8, ease: "power2.out" }, 0)
+    .to("#fila", { filter: "brightness(1)", duration: 0.8, ease: "power2.out" }, 0)
+    .to([pro, zonaMatch], { opacity: 0, duration: 0.3, ease: "power1.out" }, 0)
+    .to(card, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.2)
+    .to(zonaVoto, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.25);
 }
 
-function closeCelebration() {
-  const overlay = $("#match-celebration");
-  if (!overlay.classList.contains("is-visible")) return;
-  overlay.classList.remove("is-visible");
-  overlay.setAttribute("aria-hidden", "true");
-  $$(".screen").forEach((el) => (el.inert = false));
-  if (celebrationLastFocused && document.contains(celebrationLastFocused)) {
-    celebrationLastFocused.focus();
-  }
-  celebrationLastFocused = null;
+// ---------------------------------------------------------------
+// Il pannello "In programma" (su telefono sale dal basso)
+// ---------------------------------------------------------------
+
+function apriProgramma() {
+  if (sala.matchAperto) return;
+  document.body.classList.add("programma-aperto");
+  $("#chiudi-programma").focus({ preventScroll: true });
 }
 
-$("#btn-celebration-continue").addEventListener("click", closeCelebration);
-$("#match-celebration").addEventListener("click", (e) => {
-  if (e.target.id === "match-celebration") closeCelebration();
-});
+function chiudiProgramma() {
+  if (!document.body.classList.contains("programma-aperto")) return;
+  document.body.classList.remove("programma-aperto");
+  $("#apri-programma").focus({ preventScroll: true });
+}
+
+$("#apri-programma").addEventListener("click", apriProgramma);
+$("#chiudi-programma").addEventListener("click", chiudiProgramma);
+$("#fondale").addEventListener("click", chiudiProgramma);
+
+// ---------------------------------------------------------------
+// Comandi della sala: pulsanti e tastiera (← no, → sì, Z riavvolgi)
+// ---------------------------------------------------------------
+
+$("#btn-rent").addEventListener("click", () => vota(true));
+$("#btn-pass").addEventListener("click", () => vota(false));
+$("#btn-veto").addEventListener("click", vetoCurrent);
+$("#btn-rewind").addEventListener("click", riavvolgi);
+$("#btn-celebration-continue").addEventListener("click", () => chiudiMatch());
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeCelebration();
+  if (!$("#view-room").classList.contains("is-active")) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === "Escape") { chiudiMatch(); chiudiProgramma(); }
+  if (e.key === "ArrowRight") { e.preventDefault(); vota(true); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); vota(false); }
+  if (e.key === "z" || e.key === "Z" || e.key === "Backspace") riavvolgi();
 });
 
-const inviteInput = $(".invite-box input");
+const inviteInput = $(".invito input");
 inviteInput.title = inviteInput.value;
 
 $("#btn-copy-invite").addEventListener("click", async () => {
@@ -531,13 +863,13 @@ function renderHistory() {
   const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
 
   statsEl.innerHTML = `
-    <div class="history-stat-card"><span class="value">${history.length}</span><span class="label">Serate registrate</span></div>
-    <div class="history-stat-card"><span class="value">${allMatches.length}</span><span class="label">Film matchati in totale</span></div>
-    <div class="history-stat-card"><span class="value">${topGenre ? topGenre[0] : "—"}</span><span class="label">Genere più matchato</span></div>
+    <div class="numero"><span class="value">${history.length}</span><span class="label">Serate registrate</span></div>
+    <div class="numero"><span class="value">${allMatches.length}</span><span class="label">Film scelti in totale</span></div>
+    <div class="numero"><span class="value">${topGenre ? topGenre[0] : "Nessuno"}</span><span class="label">Genere più scelto</span></div>
   `;
 
   if (history.length === 0) {
-    listEl.innerHTML = `<li class="summary-empty"><p>Nessuna serata ancora registrata su questo browser — apri una stanza e trova un match per iniziare la cronologia.</p></li>`;
+    listEl.innerHTML = `<li class="vuoto"><p>Nessuna serata ancora registrata su questo browser. Apri una stanza e trova un match per iniziare la cronologia.</p></li>`;
     return;
   }
 
@@ -545,17 +877,17 @@ function renderHistory() {
     .map((s) => {
       const date = new Date(s.date).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
       return `
-        <li class="history-session">
-          <p class="history-session-date">${date}</p>
-          <p class="history-session-titles">${s.matches.map((m) => m.title).join(" · ")}</p>
+        <li class="serata">
+          <p class="serata-data">${date}</p>
+          <p class="serata-titoli">${s.matches.map((m) => m.title).join(" · ")}</p>
         </li>`;
     })
     .join("");
 }
 
 // ---------------------------------------------------------------
-// Riepilogo di fine sessione — i match ordinati per popolarità,
-// col numero di sì reali un ordine che qui ha senso mostrare.
+// Riepilogo di fine serata — i match ordinati per popolarità,
+// col numero di sì: un ordine che qui ha senso mostrare.
 // ---------------------------------------------------------------
 
 function renderSummary() {
@@ -563,9 +895,9 @@ function renderSummary() {
 
   if (state.matches.length === 0) {
     list.innerHTML = `
-      <li class="summary-empty">
+      <li class="vuoto">
         <p>Nessun match ancora stasera.</p>
-        <button class="btn btn-primary" id="btn-summary-back">Torna allo scaffale</button>
+        <button class="btn btn-primario" id="btn-summary-back">Torna in sala</button>
       </li>`;
     $("#btn-summary-back").addEventListener("click", () => showScreen("view-room"));
     return;
@@ -575,27 +907,21 @@ function renderSummary() {
   list.innerHTML = ranked
     .map(
       (m, i) => `
-      <li class="summary-item" style="--case-color: var(--tag-${m.tag})">
-        <span class="summary-rank">${String(i + 1).padStart(2, "0")}</span>
-        <div class="summary-item-art"></div>
-        <div class="summary-item-body">
-          <span class="summary-item-genre">${m.genre}</span>
+      <li class="riepilogo-voce" style="${stileFoto(m)}">
+        <span class="riepilogo-posto">${i + 1}</span>
+        <i></i>
+        <div>
           <h3>${m.title}</h3>
-          <span class="summary-item-votes">${m.voteCount}/${state.people} sì</span>
+          <small>${m.genre} · ${m.voteCount} sì su ${state.people}</small>
         </div>
-        <span class="summary-item-link" title="Il link diretto allo streaming arriva con l'integrazione TMDB">Guarda ora — presto</span>
       </li>`
     )
     .join("");
 }
 
-$("#btn-back-to-room").addEventListener("click", () => showScreen("view-room"));
-
 // ---------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------
 
-buildShelfWall();
+buildHomeScreen();
 initCreateRoomForm();
-renderTapeList();
-renderStage();

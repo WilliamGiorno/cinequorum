@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2B3552">
+<title>CineQuorum · Platea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Platea, terzo giro: niente scenografia. Restano una sala illuminata, lo schermo e la fila di poltrone.
+     L'unico effetto "da cinema" è la luce: quando un film passa, le luci di sala si spengono piano
+     e resta acceso solo lo schermo, come quando parte il film. */
+  :root {
+    --notte: #1A2030;
+    --soffitto: #2B3552;
+    --pavimento: #141926;
+    --pannello: #232B3F;
+    --avorio: #F3EEE4;
+    --tenue: #A9B0C2;
+    --inchiostro: #141926;
+    --inchiostro-tenue: #535A6E;
+    --ambra: #F2C078;
+    --velluto: #C2473D;
+    --velluto-scuro: #8E2F2A;
+    --uscita: cubic-bezier(0.16, 1, 0.3, 1);
+    --font: "Jost", "Futura", "Century Gothic", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: linear-gradient(180deg, var(--soffitto) 0%, var(--notte) 46%, var(--pavimento) 100%) fixed;
+    color: var(--avorio);
+    font: 400 16px/1.45 var(--font);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    overflow: hidden;
+  }
+  p { text-wrap: pretty; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+  .app {
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    max-width: 1120px; margin: 0 auto;
+  }
+  .in-cornice .app { padding-top: 68px; }
+
+  /* Le luci di sala: un velo scuro sopra pareti e intestazione. Schermo, poltrone e comandi stanno sopra. */
+  .luci { position: fixed; inset: 0; z-index: 1; background: #0A0D15; opacity: 0; pointer-events: none; }
+  .schermo, .fila, .piede { position: relative; z-index: 2; }
+
+  .testa { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .sala-nome { font: 500 20px/1.1 var(--font); letter-spacing: 0.01em; }
+  .apri-programma {
+    display: flex; align-items: center; gap: 8px;
+    height: 40px; padding: 0 6px 0 14px; border-radius: 999px;
+    border: 0; background: var(--pannello);
+    font-size: 14px;
+    transition: transform 160ms var(--uscita), background-color 160ms ease-out;
+  }
+  .apri-programma b {
+    min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: var(--ambra); color: var(--inchiostro); font-weight: 600; font-size: 14px;
+  }
+  .apri-programma:active { transform: scale(0.97); }
+
+  /* Lo schermo. Card, proiezione e pannello di fine mazzo hanno la stessa sagoma. */
+  .schermo { min-height: 0; container-type: size; margin: 20px 0 16px; }
+  .riquadro {
+    position: absolute; inset: 0; margin: auto;
+    height: min(100cqh, calc((100cqw - 28px) * 1.4));
+    aspect-ratio: 5 / 7;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .card, .proiezione {
+    background: linear-gradient(180deg, var(--a) 0%, var(--b) 40%, var(--avorio) 68%);
+    color: var(--inchiostro);
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: clamp(14px, 4cqh, 22px);
+  }
+  .card {
+    z-index: 1;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    cursor: grab;
+    will-change: transform;
+  }
+  .card.in-presa { cursor: grabbing; }
+  .card[data-pos="sotto"] { pointer-events: none; z-index: 0; }
+  /* La card sotto mostra il testo solo quando quella sopra si sposta: a riposo è coperta. */
+  .schermo:not(.scopre) .card[data-pos="sotto"] :is(h2, p, span) { visibility: hidden; }
+  .forma { position: absolute; inset: 0 0 auto 0; width: 100%; height: 60%; opacity: 0.3; }
+  .card-testo, .proiezione-testo { position: relative; }
+  .card-meta { font: 500 13px/1.3 var(--font); color: var(--inchiostro-tenue); }
+  .titolo {
+    margin: 4px 0 8px;
+    font: 300 clamp(30px, 8.5cqh, 50px)/1.02 var(--font);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .sinossi { font-size: 15px; line-height: 1.4; color: #2E3447; max-width: 34ch; }
+  .voto, .etichetta {
+    position: absolute; padding: 6px 10px; border-radius: 999px;
+    background: var(--avorio); color: var(--inchiostro);
+    font: 500 13px/1 var(--font);
+  }
+  .voto { top: 14px; right: 14px; }
+  .etichetta { top: 52px; font-size: 15px; padding: 8px 12px; opacity: 0; pointer-events: none; }
+  .etichetta-si { left: 14px; }
+  .etichetta-no { right: 14px; }
+  .velo { position: absolute; inset: 0; background: var(--notte); pointer-events: none; opacity: 0; }
+
+  /* La proiezione: il film che ha fatto match torna sullo schermo mentre la sala si spegne. */
+  .proiezione { z-index: 5; }
+  .proiezione[hidden], .fine[hidden], .zona-match[hidden] { display: none; }
+  .p-occhiello { font: 500 14px/1.3 var(--font); color: var(--inchiostro-tenue); }
+  .p-titolo {
+    margin: 4px 0 8px;
+    font: 300 clamp(36px, 10.5cqh, 62px)/1 var(--font);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .p-voti { font-size: 16px; color: #2E3447; }
+
+  .fine {
+    z-index: 4; background: var(--pannello); color: var(--avorio);
+    display: grid; place-content: center; justify-items: center; gap: 8px;
+    text-align: center; padding: 20px;
+  }
+  .fine h2 { font: 300 40px/1.05 var(--font); letter-spacing: -0.02em; }
+  .fine p { color: var(--tenue); }
+  .fine ol { list-style: none; padding: 0; font: 400 20px/1.35 var(--font); }
+  .ricomincia {
+    margin-top: 10px; height: 48px; padding: 0 22px; border-radius: 999px; border: 0;
+    background: var(--avorio); color: var(--inchiostro); font-weight: 500;
+  }
+
+  /* La fila davanti a te: una poltrona a testa, la spia si accende quando quella persona ha votato. */
+  .fila { display: flex; justify-content: center; gap: 12px; list-style: none; padding: 0; }
+  .poltrona { position: relative; display: grid; justify-items: center; gap: 5px; padding-top: 12px; font-size: 13px; color: var(--tenue); }
+  .schienale {
+    position: relative; display: block; width: 54px; height: 40px;
+    border-radius: 16px 16px 6px 6px;
+    background: linear-gradient(180deg, var(--velluto) 0%, var(--velluto) 72%, var(--velluto-scuro) 72%, var(--velluto-scuro) 100%);
+    transition: filter 240ms ease-out;
+  }
+  .schienale::before {
+    content: ""; position: absolute; left: 9px; right: 9px; top: 6px; height: 3px; border-radius: 3px;
+    background: rgba(255, 255, 255, 0.24);
+  }
+  .spia {
+    position: absolute; top: 0; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%;
+    background: #414B69;
+    transition: background-color 240ms ease-out;
+  }
+  .poltrona.votato .spia { background: var(--ambra); }
+  .poltrona.votato .schienale { filter: brightness(1.14); }
+  .poltrona.tu { color: var(--avorio); font-weight: 500; }
+
+  /* Sotto la fila: i comandi di voto e, al loro posto durante il match, il messaggio. */
+  .piede { display: grid; margin-top: 12px; }
+  .zona-voto, .zona-match { grid-area: 1 / 1; }
+  .zona-voto { display: grid; gap: 12px; }
+  .zona-match { display: grid; justify-items: center; align-content: center; gap: 10px; text-align: center; }
+  .zona-match p { font-size: 15px; color: var(--tenue); }
+  .stato { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; color: var(--tenue); }
+  .stato strong { color: var(--avorio); font-weight: 500; }
+  .rimasti { display: flex; align-items: center; gap: 8px; }
+  /* un puntino per film: si spengono man mano che voti */
+  .cortesia { display: flex; gap: 5px; }
+  .cortesia i { width: 6px; height: 6px; border-radius: 50%; background: var(--ambra); transition: opacity 300ms ease-out; }
+  .cortesia i.spenta { opacity: 0.2; }
+
+  .azioni { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
+  .voto-btn, .esci {
+    height: 56px; border-radius: 999px; border: 0;
+    font: 500 17px/1 var(--font); letter-spacing: 0.02em;
+    transition: transform 160ms var(--uscita), background-color 160ms ease-out;
+  }
+  .voto-no { background: var(--pannello); color: var(--avorio); }
+  .voto-si, .esci { background: var(--ambra); color: var(--inchiostro); }
+  .esci { height: 52px; padding: 0 28px; font-size: 16px; }
+  .riavvolgi {
+    width: 52px; height: 52px; border-radius: 50%; border: 0;
+    display: grid; place-items: center;
+    background: transparent; color: var(--tenue);
+    transition: transform 160ms var(--uscita), opacity 160ms ease-out;
+  }
+  .riavvolgi svg { width: 24px; height: 24px; }
+  .riavvolgi:disabled, .voto-btn:disabled { opacity: 0.35; cursor: default; }
+  .voto-btn:not(:disabled):active, .riavvolgi:not(:disabled):active, .esci:active { transform: scale(0.96); }
+  @media (hover: hover) and (pointer: fine) {
+    .voto-no:not(:disabled):hover { background: #2C3650; }
+    .voto-si:not(:disabled):hover, .esci:hover { background: #F6CD92; }
+    .riavvolgi:not(:disabled):hover { color: var(--avorio); }
+    .apri-programma:hover { background: #2C3650; }
+  }
+  :is(.voto-btn, .riavvolgi, .apri-programma, .esci, .ricomincia, .chiudi-programma):focus-visible { outline: 2px solid var(--ambra); outline-offset: 3px; }
+
+  /* In programma: l'elenco dei film che hanno fatto match. Su telefono è un pannello che sale dal basso. */
+  .fondale { position: fixed; inset: 0; z-index: 19; background: rgba(11, 14, 23, 0.55); opacity: 0; visibility: hidden; transition: opacity 240ms ease-out, visibility 0s linear 240ms; }
+  .programma {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    max-height: 70dvh; overflow: auto;
+    background: var(--pannello);
+    border-radius: 20px 20px 0 0;
+    padding: 18px 16px max(20px, env(safe-area-inset-bottom));
+    transform: translateY(100%); visibility: hidden;
+    transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 320ms;
+  }
+  .programma-aperto .programma { transform: none; visibility: visible; transition-delay: 0s; }
+  .programma-aperto .fondale { opacity: 1; visibility: visible; transition-delay: 0s; }
+  .programma-testa { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .programma h2 { font: 500 20px/1.1 var(--font); }
+  .chiudi-programma { height: 40px; padding: 0 14px; border-radius: 999px; border: 0; background: #2F3954; font-size: 14px; }
+  .programma-nota { color: var(--tenue); font-size: 15px; }
+  .elenco { list-style: none; padding: 0; display: grid; gap: 14px; margin-top: 4px; }
+  .elenco li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; }
+  .elenco i { width: 34px; height: 46px; border-radius: 4px; background: linear-gradient(180deg, var(--a), var(--b)); }
+  .elenco b { display: block; font: 500 18px/1.15 var(--font); }
+  .elenco small { font-size: 14px; color: var(--tenue); }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  @media (min-width: 900px) {
+    .app {
+      grid-template-columns: minmax(0, 1fr) 300px;
+      column-gap: 48px;
+      padding-top: 28px; padding-bottom: 28px;
+    }
+    .in-cornice .app { padding-top: 76px; }
+    .testa { grid-column: 1 / -1; }
+    .sala-nome { font-size: 24px; }
+    .apri-programma, .chiudi-programma, .fondale { display: none; }
+    .schermo { grid-column: 1; grid-row: 2; margin: 28px 0 20px; }
+    .fila { grid-column: 1; grid-row: 3; gap: 16px; }
+    .schienale { width: 64px; height: 46px; }
+    .piede { grid-column: 1; grid-row: 4; width: min(100%, 460px); justify-self: center; margin-top: 16px; }
+    .programma {
+      position: static; z-index: auto; /* si spegne insieme alla sala */
+      grid-column: 2; grid-row: 2 / 5; align-self: start; margin-top: 28px;
+      max-height: none; overflow: visible;
+      transform: none; visibility: visible; transition: none;
+      border-radius: 16px; padding: 20px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .voto-btn, .riavvolgi, .esci, .apri-programma, .programma, .fondale, .spia, .schienale, .cortesia i { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="luci" id="luci" aria-hidden="true"></div>
+
+<div class="app">
+  <header class="testa">
+    <h1 class="sala-nome">Sala SERATA-7X2</h1>
+    <button class="apri-programma" id="apri-programma" aria-haspopup="dialog" aria-controls="programma">In programma <b id="n-match">0</b></button>
+  </header>
+
+  <main class="schermo" id="schermo" aria-label="Il film sullo schermo">
+    <section class="proiezione riquadro" id="proiezione" aria-labelledby="p-titolo" hidden>
+      <div class="proiezione-testo">
+        <p class="p-occhiello" id="p-occhiello">Stasera si guarda</p>
+        <h2 class="p-titolo" id="p-titolo"></h2>
+        <p class="p-voti" id="p-voti"></p>
+      </div>
+    </section>
+    <div class="fine riquadro" id="fine" hidden></div>
+  </main>
+
+  <ul class="fila" id="fila" aria-label="In sala: 4 persone">
+    <li class="poltrona tu"><i class="spia"></i><span class="schienale"></span>Tu</li>
+    <li class="poltrona"><i class="spia"></i><span class="schienale"></span>Giulia</li>
+    <li class="poltrona"><i class="spia"></i><span class="schienale"></span>Marco</li>
+    <li class="poltrona"><i class="spia"></i><span class="schienale"></span>Sara</li>
+  </ul>
+
+  <div class="piede">
+    <div class="zona-voto" id="zona-voto">
+      <p class="stato">
+        <span>Servono <strong>3 sì su 4</strong></span>
+        <span class="rimasti"><span class="cortesia" id="cortesia" aria-hidden="true"></span><span><strong id="n-rimasti">10</strong> rimasti</span></span>
+      </p>
+      <div class="azioni">
+        <button class="voto-btn voto-no" id="btn-no">No</button>
+        <button class="riavvolgi" id="btn-riavvolgi" aria-label="Riavvolgi l'ultimo voto" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/></svg>
+        </button>
+        <button class="voto-btn voto-si" id="btn-si">Sì</button>
+      </div>
+    </div>
+    <div class="zona-match" id="zona-match" hidden>
+      <p id="m-nota"></p>
+      <button class="esci" id="m-chiudi">Riaccendi le luci</button>
+    </div>
+  </div>
+
+  <div class="fondale" id="fondale"></div>
+  <aside class="programma" id="programma" aria-labelledby="t-programma">
+    <div class="programma-testa">
+      <h2 id="t-programma">In programma stasera</h2>
+      <button class="chiudi-programma" id="chiudi-programma">Chiudi</button>
+    </div>
+    <p class="programma-nota" id="programma-nota">Ancora niente. Quando tre di voi dicono sì a un film, lo trovi&nbsp;qui.</p>
+    <ol class="elenco" id="lista"></ol>
+  </aside>
+</div>
+<p class="sr" aria-live="polite" id="annuncio"></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="comune/stanza.js"></script>
+<script>
+(function () {
+  const S = CQ.creaStanza();
+  const $ = (s) => document.querySelector(s);
+  const schermo = $("#schermo");
+  const sedie = [...document.querySelectorAll(".poltrona")];
+
+  // Il "fotogramma" di ogni film: due toni che sfumano nell'avorio dello schermo. Nessun poster vero.
+  const FOTO = {
+    alien:    ["#1F6F64", "#9AD1BF"], lebowski: ["#D9952B", "#F3D08A"], whiplash: ["#C63B2E", "#F0A58E"],
+    amelie:   ["#4E8E3A", "#CFE0A0"], madmax:   ["#D4631F", "#F5C07A"], coco:     ["#E2605F", "#F8C8A0"],
+    parasite: ["#3F6274", "#B5CBD3"], scott:    ["#D9486E", "#F5B8C4"], arrival:  ["#6F8088", "#CED6D6"],
+    killbill: ["#E5B81F", "#F6E08C"],
+  };
+  // Voti di prova: nell'app vera arrivano da TMDB/OMDb.
+  const VOTO = { alien: "8,5", lebowski: "8,1", whiplash: "8,5", amelie: "8,3", madmax: "8,1", coco: "8,4", parasite: "8,5", scott: "7,5", arrival: "7,9", killbill: "8,2" };
+
+  let swipe = null;
+  let matchAperto = false;
+  let ultimo = null;          // l'ultimo voto, per poterlo riavvolgere
+  let timerVoti = [];
+  let timerFine = null;
+  let fineInSospeso = false;  // il mazzo è finito proprio su un match: la fine aspetta che riaccendi le luci
+  let sequenza = null;        // la sequenza luci in corso (spegnimento o riaccensione)
+
+  // ---------- card ----------
+  function creaCard(film, pos) {
+    const [a, b] = FOTO[film.id];
+    const el = document.createElement("article");
+    el.className = "card riquadro";
+    el.dataset.pos = pos;
+    el.style.setProperty("--a", a);
+    el.style.setProperty("--b", b);
+    el.setAttribute("aria-label", `${film.titolo}, ${film.anno}`);
+    el.innerHTML = `
+      ${CQ.forma(film.id, "#F3EEE4")}
+      <span class="voto" aria-label="Voto ${VOTO[film.id]} su 10">★ ${VOTO[film.id]}</span>
+      <span class="etichetta etichetta-si" aria-hidden="true">Sì, lo guarderei</span>
+      <span class="etichetta etichetta-no" aria-hidden="true">No, passo</span>
+      <div class="card-testo">
+        <p class="card-meta">${film.genere} · ${film.anno} · ${film.durata}</p>
+        <h2 class="titolo">${film.titolo}</h2>
+        <p class="sinossi">${film.sinossi}</p>
+      </div>
+      <div class="velo" aria-hidden="true"></div>`;
+    return el;
+  }
+
+  const sotto = () => schermo.querySelector('.card[data-pos="sotto"]');
+
+  function attiva(card) {
+    card.dataset.pos = "sopra";
+    card.removeAttribute("aria-hidden");
+    card.inert = false;
+    const si = card.querySelector(".etichetta-si");
+    const no = card.querySelector(".etichetta-no");
+    swipe = CQ.creaSwipe(card, {
+      rotazione: 7,
+      pesoY: 0.2,
+      soglia: 0.3,
+      alTrascinamento(p, x) {
+        // tutto deriva dallo stesso valore: etichette e card successiva che affiora
+        schermo.classList.toggle("scopre", Math.abs(x) > 0.5);
+        si.style.opacity = Math.max(0, p);
+        no.style.opacity = Math.max(0, -p);
+        const s = sotto();
+        if (s) {
+          gsap.set(s, { scale: 0.94 + 0.04 * Math.abs(p) });
+          gsap.set(s.querySelector(".velo"), { opacity: 0.6 - 0.35 * Math.abs(p) });
+        }
+      },
+      alDecidere: decidi,
+    });
+  }
+
+  function aggiungiSotto() {
+    const film = S.film(1);
+    if (!film) return;
+    const el = creaCard(film, "sotto");
+    el.setAttribute("aria-hidden", "true");
+    el.inert = true;
+    schermo.prepend(el);
+    gsap.set(el, { scale: 0.94 });
+    gsap.set(el.querySelector(".velo"), { opacity: 0.6 });
+  }
+
+  function togliCard() {
+    schermo.querySelectorAll(".card").forEach((n) => { gsap.killTweensOf(n); n.remove(); });
+  }
+
+  function monta() {
+    togliCard();
+    $("#fine").hidden = true;
+    $("#btn-si").disabled = $("#btn-no").disabled = false;
+    const film = S.film(0);
+    if (!film) return mostraFine();
+    const el = creaCard(film, "sopra");
+    schermo.append(el);
+    aggiungiSotto();
+    attiva(el);
+    aggiornaContatori();
+    simulaVoti();
+    return el;
+  }
+
+  function decidi(si) {
+    const via = schermo.querySelector('.card[data-pos="sopra"]');
+    if (via) { via.dataset.pos = "via"; via.style.pointerEvents = "none"; }
+    const esito = S.vota(si);
+    ultimo = { si, match: esito.match };
+    sedie[0].classList.add("votato");
+    const r = CQ.ridotto();
+    const prossima = sotto();
+    if (prossima) {
+      gsap.to(prossima, { scale: 1, duration: r ? 0 : 0.5, ease: "expo.out" });
+      gsap.to(prossima.querySelector(".velo"), { opacity: 0, duration: r ? 0.15 : 0.45, ease: "power2.out" });
+      attiva(prossima);
+      aggiungiSotto();
+      timerVoti.push(setTimeout(simulaVoti, 450));
+    } else {
+      swipe = null;
+      if (esito.match) fineInSospeso = true;
+      else timerFine = setTimeout(mostraFine, r ? 0 : 450);
+    }
+    aggiornaContatori();
+    if (esito.match) setTimeout(() => apriMatch(esito), r ? 0 : 220);
+  }
+
+  // ---------- la fila: chi ha già votato il film sullo schermo (non cosa ha votato) ----------
+  function simulaVoti() {
+    timerVoti.forEach(clearTimeout);
+    timerVoti = [];
+    sedie.forEach((s) => s.classList.remove("votato"));
+    sedie.slice(1).forEach((s) => {
+      if (Math.random() < 0.35) s.classList.add("votato");
+      else timerVoti.push(setTimeout(() => { s.classList.add("votato"); descriviFila(); }, 1200 + Math.random() * 6000));
+    });
+    descriviFila();
+  }
+  function descriviFila() {
+    const n = sedie.filter((s) => s.classList.contains("votato")).length;
+    $("#fila").setAttribute("aria-label", `In sala: 4 persone. Hanno già votato questo film: ${n}.`);
+  }
+
+  // ---------- contatori ed elenco ----------
+  $("#cortesia").innerHTML = "<i></i>".repeat(S.totale);
+  function aggiornaContatori() {
+    $("#n-rimasti").textContent = S.rimasti();
+    [...$("#cortesia").children].forEach((d, i) => d.classList.toggle("spenta", i < S.indice));
+    $("#btn-riavvolgi").disabled = !ultimo || ultimo.match;
+  }
+  function aggiornaProgramma() {
+    const n = S.match.length;
+    $("#n-match").textContent = n;
+    $("#programma-nota").hidden = n > 0;
+    $("#lista").innerHTML = S.match.map((m) => `
+      <li style="--a:${FOTO[m.id][0]};--b:${FOTO[m.id][1]}"><i></i>
+        <span><b>${m.titolo}</b><small>${m.si} sì su ${S.persone.length} · ${m.genere} · ${m.durata}</small></span>
+      </li>`).join("");
+  }
+
+  // ---------- riavvolgi ----------
+  function riavvolgi() {
+    if (matchAperto || !ultimo || ultimo.match) return;
+    const film = S.annulla();
+    if (!film) return;
+    const dir = ultimo.si ? 1 : -1;
+    ultimo = null;
+    clearTimeout(timerFine);
+    const el = monta();
+    // la card torna da dove era uscita
+    if (el && !CQ.ridotto()) gsap.from(el, { x: dir * (innerWidth * 0.6 + el.offsetWidth), rotation: dir * 14, duration: 0.55, ease: "expo.out" });
+    $("#annuncio").textContent = `Voto annullato: ${film.titolo} torna sullo schermo.`;
+  }
+
+  function mostraFine() {
+    togliCard();
+    timerVoti.forEach(clearTimeout);
+    sedie.forEach((s) => s.classList.remove("votato"));
+    $("#btn-si").disabled = $("#btn-no").disabled = true;
+    const fine = $("#fine");
+    fine.innerHTML = `
+      <h2>Fine del mazzo</h2>
+      <p>${S.match.length ? "In programma stasera:" : "Nessun film ha raggiunto 3 sì."}</p>
+      <ol>${S.match.map((m) => `<li>${m.titolo}</li>`).join("")}</ol>
+      <button class="ricomincia" id="ricomincia">Rivota da capo</button>`;
+    $("#ricomincia").addEventListener("click", () => {
+      S.ricomincia();
+      ultimo = null;
+      aggiornaProgramma();
+      entra(monta());
+    });
+    fine.hidden = false;
+    if (!CQ.ridotto()) gsap.fromTo(fine, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.45, ease: "expo.out" });
+  }
+
+  // Un'entrata sola: la card sale al suo posto. Niente opacità da zero, il contenuto c'è subito.
+  function entra(el) {
+    if (el && !CQ.ridotto()) gsap.from(el, { y: 18, scale: 0.96, duration: 0.8, ease: "expo.out" });
+  }
+
+  // ---------- match: le luci di sala si spengono piano, resta acceso lo schermo ----------
+  function apriMatch(esito) {
+    matchAperto = true;
+    chiudiProgramma();
+    const film = esito.film;
+    const [a, b] = FOTO[film.id];
+    const pro = $("#proiezione");
+    pro.style.setProperty("--a", a);
+    pro.style.setProperty("--b", b);
+    pro.querySelector(".forma")?.remove();
+    pro.insertAdjacentHTML("afterbegin", CQ.forma(film.id, "#F3EEE4"));
+    $("#p-titolo").textContent = film.titolo;
+    $("#p-voti").textContent = `${esito.si} sì su ${S.persone.length}. Maggioranza raggiunta.`;
+    $("#m-nota").textContent = esito.senzaDiTe
+      ? "Tu avevi detto no, ma la sala ha deciso così. Lo trovi in programma."
+      : "È in programma. Il resto del mazzo vi aspetta.";
+    $("#annuncio").textContent = `Match: ${film.titolo}, ${esito.si} sì su ${S.persone.length}.`;
+    // il film entra subito in programma: vale anche se riaccendi le luci prima della fine
+    aggiornaProgramma();
+    aggiornaContatori();
+
+    const zonaVoto = $("#zona-voto");
+    const zonaMatch = $("#zona-match");
+    const pulsante = $("#m-chiudi");
+    const card = schermo.querySelectorAll(".card");
+    const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti")];
+    zonaVoto.inert = true;
+    pro.hidden = false;
+    zonaMatch.hidden = false;
+    if (sequenza) sequenza.kill();
+
+    if (CQ.ridotto()) {
+      gsap.set(card, { opacity: 0 });
+      gsap.set(zonaVoto, { opacity: 0 });
+      gsap.set("#fila", { filter: "brightness(0.36)" });
+      gsap.set(righe, { opacity: 1, y: 0 });
+      gsap.set(pro, { scale: 1 });
+      gsap.fromTo(["#luci", pro, zonaMatch], { opacity: 0 }, { opacity: (i) => (i === 0 ? 0.9 : 1), duration: 0.2, onComplete: () => pulsante.focus({ preventScroll: true }) });
+      return;
+    }
+
+    const LENTO = 2.2;   // il tempo di un dimmer di sala
+    sequenza = gsap.timeline({ onComplete: () => pulsante.focus({ preventScroll: true }) })
+      // la sala: pareti, poltrone e comandi scendono insieme, piano
+      .to("#luci", { opacity: 0.9, duration: LENTO, ease: "sine.inOut" }, 0)
+      .to("#fila", { filter: "brightness(0.36)", duration: LENTO, ease: "sine.inOut" }, 0)
+      .to(zonaVoto, { opacity: 0, duration: 0.7, ease: "power1.out" }, 0)
+      // lo schermo: il mazzo lascia il posto al film scelto, che resta acceso
+      .to(card, { opacity: 0, duration: 0.4, ease: "power1.out" }, 0)
+      .fromTo(pro, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.1)
+      // i titoli: il titolo guida, le altre due righe lo seguono da vicino
+      .fromTo(righe[1], { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.55)
+      .fromTo(righe[0], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.75)
+      .fromTo(righe[2], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.95)
+      // mentre il buio si completa lo schermo si avvicina appena
+      .to(pro, { scale: 1.035, duration: LENTO - 0.9, ease: "sine.inOut" }, 1.0)
+      // a luci quasi spente arriva il comando per tornare a votare
+      .fromTo(zonaMatch, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.6, ease: "power2.out" }, 1.5);
+  }
+
+  function chiudiMatch() {
+    if (!matchAperto) return;
+    const pro = $("#proiezione");
+    const zonaVoto = $("#zona-voto");
+    const zonaMatch = $("#zona-match");
+    const card = schermo.querySelectorAll(".card");
+    if (sequenza) sequenza.kill();
+    const fatto = () => {
+      pro.hidden = true;
+      zonaMatch.hidden = true;
+      zonaVoto.inert = false;
+      gsap.set(["#luci", "#fila", pro, zonaVoto, zonaMatch, ...card], { clearProps: "opacity,filter,transform" });
+      // la card sotto tiene la sua scala ridotta
+      const s = sotto();
+      if (s) gsap.set(s, { scale: 0.94 });
+      matchAperto = false;
+      if (fineInSospeso) { fineInSospeso = false; mostraFine(); }
+      // il numero in alto fa un piccolo scatto: il film è arrivato in programma
+      if (!CQ.ridotto()) gsap.fromTo("#n-match", { scale: 1.35 }, { scale: 1, duration: 0.45, ease: "back.out(2.5)" });
+      $("#btn-si").focus({ preventScroll: true });
+    };
+    if (CQ.ridotto()) return fatto();
+    // le luci tornano su più in fretta di come sono scese
+    sequenza = gsap.timeline({ onComplete: fatto })
+      .to("#luci", { opacity: 0, duration: 0.8, ease: "power2.out" }, 0)
+      .to("#fila", { filter: "brightness(1)", duration: 0.8, ease: "power2.out" }, 0)
+      .to([pro, zonaMatch], { opacity: 0, duration: 0.3, ease: "power1.out" }, 0)
+      .to(card, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.2)
+      .to(zonaVoto, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.25);
+  }
+
+  // ---------- pannello "In programma" (telefono) ----------
+  function apriProgramma() {
+    document.body.classList.add("programma-aperto");
+    $("#chiudi-programma").focus({ preventScroll: true });
+  }
+  function chiudiProgramma() {
+    if (!document.body.classList.contains("programma-aperto")) return;
+    document.body.classList.remove("programma-aperto");
+    $("#apri-programma").focus({ preventScroll: true });
+  }
+  $("#apri-programma").addEventListener("click", () => { if (!matchAperto) apriProgramma(); });
+  $("#chiudi-programma").addEventListener("click", chiudiProgramma);
+  $("#fondale").addEventListener("click", chiudiProgramma);
+
+  // ---------- comandi ----------
+  const occupato = () => matchAperto || document.body.classList.contains("programma-aperto");
+  function vota(si) { if (!occupato() && swipe && swipe.attivo) swipe.decidi(si); }
+  $("#btn-si").addEventListener("click", () => vota(true));
+  $("#btn-no").addEventListener("click", () => vota(false));
+  $("#btn-riavvolgi").addEventListener("click", riavvolgi);
+  $("#m-chiudi").addEventListener("click", chiudiMatch);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { chiudiMatch(); chiudiProgramma(); }
+    if ((e.key === "z" || e.key === "Z" || e.key === "Backspace") && !occupato()) riavvolgi();
+  });
+  CQ.tastiera(vota);
+
+  aggiornaProgramma();
+  entra(monta());
+})();
+</script>
+</body>
+</html>

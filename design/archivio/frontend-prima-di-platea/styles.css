@@ -1,0 +1,1634 @@
+/* ============================================================
+   CineQuorum — Unità di registrazione per serate di gruppo
+   Token system — ispirato al linguaggio hardware di teenage
+   engineering (TP-7): plastica opaca, alluminio, un solo colore
+   segnale, display a matrice di punti, pannelli serigrafati.
+   ============================================================ */
+
+:root {
+  /* corpo dell'apparecchio — grigi neutri, non "buio cinema" */
+  --navy-950: #171614;
+  --navy-900: #201f1c;
+  --navy-800: #2b2a26;
+  --navy-700: #3a382f;
+
+  /* guscio chiaro / testo su fondo scuro */
+  --cream-100: #ede9df;
+  --cream-200: #c8c2b1;
+
+  /* unico colore segnale — il tasto REC/attivo di ogni TE */
+  --gold-500: #ff5a1f;
+  --gold-600: #e04710;
+
+  /* accento secondario "standby", freddo — non festivo */
+  --teal-400: #6f8f95;
+
+  /* rosso di servizio — solo per azioni distruttive (veto) */
+  --rewind-500: #c23b2e;
+
+  /* testo scuro su pannelli chiari */
+  --ink-900: #201f1c;
+
+  /* display a matrice di punti — il motivo che ricorre per ogni numero/stato */
+  --lcd-bg: #aab89c;
+  --lcd-bg-dim: #97a687;
+  --lcd-ink: #2c3a29;
+
+  /* tag genere: colori piatti da pannello serigrafato, non neon */
+  --tag-azione: #c4522b;
+  --tag-commedia: #d9a441;
+  --tag-scifi: #3f6f63;
+  --tag-drammatico: #4c5b7a;
+  --tag-animazione: #8a5a72;
+
+  /* tipografia */
+  --font-display: "Space Grotesk", "Arial Narrow", sans-serif;
+  --font-body: "Inter", "Helvetica Neue", sans-serif;
+  --font-mono: "JetBrains Mono", "Space Mono", monospace;
+
+  /* misure — spigoli da plastica stampata, non da poster */
+  --radius-card: 4px;
+  --radius-btn: 6px;
+  --shadow-shelf: 0 1px 0 rgba(0, 0, 0, 0.5), 0 20px 40px -16px rgba(0, 0, 0, 0.7);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--navy-950);
+  color: var(--cream-100);
+  font-family: var(--font-body);
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -10%, rgba(255, 90, 31, 0.07), transparent),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0px, rgba(255, 255, 255, 0.02) 1px, transparent 1px, transparent 26px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0px, rgba(255, 255, 255, 0.02) 1px, transparent 1px, transparent 26px);
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold-500);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Struttura schermate
+   ============================================================ */
+
+.screen {
+  display: none;
+  min-height: 100vh;
+}
+
+.screen.is-active {
+  display: block;
+}
+
+/* ============================================================
+   Grana globale — texture da plastica opaca, non da tubo catodico
+   ============================================================ */
+
+.scanline-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  opacity: 0.4;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+}
+
+/* ============================================================
+   Readout — il motivo del display a matrice di punti, riusato
+   per ogni numero/stato dell'apparecchio (contatori, soglie,
+   rank, statistiche). È il segno distintivo di tutta la UI.
+   ============================================================ */
+
+.lcd,
+.room-code strong,
+.stat-threshold-value,
+.step-tag,
+.receipt-line strong,
+.summary-rank,
+.history-stat-card .value,
+.summary-item-votes {
+  font-family: var(--font-mono);
+  background: var(--lcd-bg);
+  color: var(--lcd-ink);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15), inset 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+
+/* ============================================================
+   LANDING — pannello frontale dell'apparecchio
+   ============================================================ */
+
+.landing-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.5rem clamp(1.25rem, 4vw, 3rem);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  border-bottom: 1px solid rgba(237, 233, 223, 0.1);
+}
+
+.landing-nav .wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.01em;
+  color: var(--gold-500);
+}
+
+.landing-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.landing-nav-link {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s;
+}
+
+.landing-nav-link:hover {
+  color: var(--gold-500);
+}
+
+.landing-nav .tracking-dots span {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 4px;
+  border-radius: 1px;
+  background: var(--gold-500);
+  animation: blink 1.6s ease-in-out infinite;
+}
+.landing-nav .tracking-dots span:nth-child(2) { animation-delay: 0.3s; }
+.landing-nav .tracking-dots span:nth-child(3) { animation-delay: 0.6s; }
+
+@keyframes blink {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 1; }
+}
+
+/* fila di meter piatti — non più dorsi di VHS ma un array di
+   livelli, come i vu-meter multibanda di un registratore */
+.shelf-wall {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: clamp(110px, 16vw, 160px);
+  padding: 0 clamp(0.75rem, 3vw, 2rem);
+  overflow: hidden;
+  border-bottom: 4px solid var(--navy-700);
+  background:
+    repeating-linear-gradient(90deg, rgba(237, 233, 223, 0.05) 0px, rgba(237, 233, 223, 0.05) 1px, transparent 1px, transparent 34px),
+    linear-gradient(180deg, var(--navy-900), var(--navy-950));
+}
+
+.spine {
+  flex: 1 0 auto;
+  max-width: 14px;
+  border-radius: 1px 1px 0 0;
+  opacity: 0.85;
+  transform-origin: bottom;
+  animation: settle 0.6s var(--ease-out) both;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+@keyframes settle {
+  from { transform: scaleY(0.4); opacity: 0; }
+  to { transform: scaleY(1); opacity: 0.85; }
+}
+
+.hero {
+  position: relative;
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: clamp(3rem, 8vw, 6rem) clamp(1.25rem, 5vw, 3rem) clamp(4rem, 8vw, 6rem);
+  text-align: center;
+}
+
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  border: 1px solid rgba(237, 233, 223, 0.25);
+  padding: 0.4rem 0.9rem 0.4rem 0.7rem;
+  border-radius: 2px;
+  margin-bottom: 1.75rem;
+}
+
+.hero-eyebrow::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold-500);
+  box-shadow: 0 0 8px var(--gold-500);
+}
+
+.hero h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2.75rem, 8vw, 5.75rem);
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+  margin: 0 0 1.5rem;
+  color: var(--cream-100);
+}
+
+.hero h1 em {
+  font-style: normal;
+  color: var(--gold-500);
+}
+
+.hero p.lede {
+  max-width: 34rem;
+  margin: 0 auto 2.75rem;
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: var(--cream-200);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+  margin-bottom: 3rem;
+}
+
+.btn {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.95rem 1.9rem;
+  border-radius: var(--radius-btn);
+  border: 1px solid transparent;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s var(--ease-out), box-shadow 0.12s var(--ease-out), background 0.15s;
+}
+
+.btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0.4);
+}
+
+.btn-primary {
+  background: var(--gold-500);
+  color: var(--ink-900);
+}
+
+.btn-primary:hover {
+  background: var(--gold-600);
+}
+
+.btn-ghost {
+  background: var(--navy-800);
+  border-color: rgba(237, 233, 223, 0.2);
+  color: var(--cream-100);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+
+.btn-ghost:hover {
+  border-color: var(--cream-100);
+}
+
+/* nastro di servizio — striscia a righe diagonali come un
+   adesivo di avvertenza su un case metallico */
+.rewind-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-900);
+  background: var(--gold-500);
+  padding: 0.55rem 0.55rem 0.55rem 1.1rem;
+  border-radius: 2px;
+  border-top: 3px solid;
+  border-image: repeating-linear-gradient(45deg, var(--ink-900), var(--ink-900) 8px, var(--gold-500) 8px, var(--gold-500) 16px) 3;
+}
+
+.rewind-strip strong {
+  background: var(--navy-950);
+  color: var(--gold-500);
+  padding: 0.3rem 0.6rem;
+  border-radius: 2px;
+}
+
+/* Come funziona — tre passaggi reali, non decorativi: sono un vero ordine temporale */
+.how-it-works {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0 clamp(1.25rem, 5vw, 3rem) clamp(5rem, 10vw, 7rem);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+
+.step {
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.08);
+  border-radius: var(--radius-card);
+  padding: 1.75rem 1.5rem;
+}
+
+.step .step-tag {
+  display: inline-block;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  padding: 0.2rem 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.step h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: -0.005em;
+  margin: 0 0 0.6rem;
+  color: var(--cream-100);
+}
+
+.step p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--cream-200);
+}
+
+/* ============================================================
+   JOIN — chi arriva da un invito lascia solo il nome
+   ============================================================ */
+
+.join-form {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: clamp(3rem, 10vw, 6rem) clamp(1.25rem, 5vw, 2rem) 5rem;
+}
+
+.form-field-solo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-500);
+  margin-top: 1.5rem;
+}
+
+.form-field-solo input {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--cream-100);
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.18);
+  border-radius: var(--radius-card);
+  padding: 0.75rem 1rem;
+}
+
+.form-field-solo input:focus-visible {
+  outline: 3px solid var(--gold-500);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   CREAZIONE STANZA — pannello di configurazione, come un menu
+   di setup su un display OLED
+   ============================================================ */
+
+.create-room {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4rem) clamp(1.25rem, 5vw, 2rem) 5rem;
+}
+
+.form-field {
+  border: none;
+  border-top: 1px solid rgba(237, 233, 223, 0.1);
+  padding: 1.5rem 0 0;
+  margin: 1.5rem 0 0;
+}
+
+.form-field legend {
+  padding: 0 0 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-500);
+}
+
+.form-field-hint {
+  color: var(--cream-200);
+  opacity: 0.55;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.filter-mode-switch {
+  display: inline-flex;
+  gap: 0.3rem;
+  margin-bottom: 1rem;
+  background: var(--navy-900);
+  border: 1px solid rgba(237, 233, 223, 0.1);
+  border-radius: var(--radius-btn);
+  padding: 0.25rem;
+}
+
+.filter-mode-btn {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  background: none;
+  border: none;
+  border-radius: 3px;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+}
+
+.filter-mode-btn.is-active {
+  background: var(--gold-500);
+  color: var(--ink-900);
+  font-weight: 700;
+}
+
+.chip-group[hidden] {
+  display: none;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.chip {
+  position: relative;
+  cursor: pointer;
+}
+
+.chip input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.chip span {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  color: var(--cream-100);
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.18);
+  border-radius: 3px;
+  padding: 0.5rem 0.9rem;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.chip input:checked + span {
+  background: var(--gold-500);
+  border-color: var(--gold-500);
+  color: var(--ink-900);
+  font-weight: 700;
+}
+
+.chip input:focus-visible + span {
+  outline: 3px solid var(--gold-500);
+  outline-offset: 2px;
+}
+
+.year-range {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.year-range label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--cream-200);
+}
+
+.year-range select {
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.18);
+  border-radius: 3px;
+  color: var(--cream-100);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  padding: 0.5rem 0.6rem;
+}
+
+.mode-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+.mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.18);
+  border-radius: var(--radius-card);
+  padding: 1rem 1.1rem;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.mode-card input {
+  position: absolute;
+  opacity: 0;
+}
+
+.mode-card:has(input:checked) {
+  border-color: var(--gold-500);
+  background: color-mix(in srgb, var(--gold-500) 12%, var(--navy-800));
+}
+
+.mode-card:has(input:focus-visible) {
+  outline: 3px solid var(--gold-500);
+  outline-offset: 2px;
+}
+
+.mode-card-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.005em;
+  color: var(--cream-100);
+}
+
+.mode-card-copy {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--cream-200);
+}
+
+.create-room-actions {
+  margin-top: 2.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+
+.create-room-actions .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.create-room-note {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--cream-200);
+  opacity: 0.7;
+  margin: 0;
+}
+
+.create-room-note.is-warning {
+  color: var(--rewind-500);
+  opacity: 1;
+}
+
+/* ============================================================
+   STANZA — il corpo dell'apparecchio: control strip + display + pannello
+   ============================================================ */
+
+.room-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.1rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid rgba(237, 233, 223, 0.1);
+  font-family: var(--font-mono);
+}
+
+.room-topbar .wordmark-small {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.01em;
+  color: var(--gold-500);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.room-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+}
+
+.room-code {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: var(--cream-200);
+}
+
+.room-code strong {
+  padding: 0.12rem 0.4rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+
+.btn-end-session {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cream-100);
+  background: var(--rewind-500);
+  border: none;
+  border-radius: 3px;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.btn-end-session:hover {
+  filter: brightness(1.12);
+}
+
+.room-layout {
+  display: grid;
+  grid-template-columns: 180px 1fr 260px;
+  gap: 0;
+  min-height: calc(100vh - 62px);
+}
+
+/* --- control strip sinistra: la fila di canali dell'apparecchio --- */
+
+.shelf-rail {
+  border-right: 1px solid rgba(237, 233, 223, 0.1);
+  background: var(--navy-900);
+  padding: 1.25rem 0.85rem;
+  overflow-y: auto;
+}
+
+.shelf-rail-label {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  opacity: 0.6;
+  margin: 0 0 0.9rem;
+}
+
+.tape-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* ogni titolo è un canale etichettato: un LED a sinistra
+   (colore genere) + una targhetta col nome, non una custodia colorata */
+.tape-spine {
+  --spine-color: var(--teal-400);
+  position: relative;
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.65rem;
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.1);
+  border-left: 4px solid var(--spine-color);
+  border-radius: 2px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.15s var(--ease-out), border-color 0.15s, background 0.15s;
+}
+
+.tape-spine::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--spine-color);
+}
+
+.tape-spine:hover {
+  transform: translateX(2px);
+  background: var(--navy-700);
+}
+
+.tape-spine.is-selected {
+  border-left-color: var(--gold-500);
+  border-left-width: 6px;
+  background: color-mix(in srgb, var(--gold-500) 10%, var(--navy-800));
+}
+
+.tape-spine.is-selected::before {
+  background: var(--gold-500);
+  box-shadow: 0 0 6px var(--gold-500);
+}
+
+.tape-spine.is-gone {
+  opacity: 0.32;
+  filter: grayscale(0.7);
+  pointer-events: none;
+}
+
+.tape-spine.is-vetoed {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.tape-spine.is-vetoed .tape-title {
+  text-decoration: line-through;
+  text-decoration-color: var(--rewind-500);
+}
+
+.tape-spine.is-matched {
+  opacity: 1;
+  filter: none;
+  border-left-color: var(--gold-500);
+  box-shadow: 0 0 0 1px var(--gold-500), 0 0 14px rgba(255, 90, 31, 0.4);
+  animation: spine-glow 0.7s ease-out 2;
+}
+
+@keyframes spine-glow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.3); }
+}
+
+.tape-spine .tape-title {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.01em;
+  color: var(--cream-100);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- display centrale: il modulo di trasporto con la scheda estratta --- */
+
+.counter-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.5rem, 4vw, 3rem);
+}
+
+/* la "cassetta": un pannello tecnico, non una locandina —
+   coperchio con finestrella bobine + zona etichetta */
+.vhs-case {
+  --case-color: var(--teal-400);
+  position: relative;
+  width: min(340px, 82vw);
+  background: var(--cream-100);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-shelf);
+  overflow: hidden;
+  animation: eject 0.5s var(--ease-out) both;
+}
+
+@keyframes eject {
+  from { transform: translateY(14px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.vhs-case-art {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  background: var(--navy-950);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 1.1rem;
+  overflow: hidden;
+  border-bottom: 3px solid var(--case-color);
+}
+
+/* finestrella bobine — riferimento diretto al meccanismo a nastro,
+   non decorazione: due bobine come su un registratore a cassette */
+.vhs-case-art::before {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 64px;
+  height: 32px;
+  background-image:
+    radial-gradient(circle at 16px 16px, transparent 0 6px, var(--navy-800) 6px 15px, transparent 15px),
+    radial-gradient(circle at 48px 16px, transparent 0 6px, var(--navy-800) 6px 15px, transparent 15px);
+}
+
+.vhs-case-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(90deg, rgba(237, 233, 223, 0.025) 0px, rgba(237, 233, 223, 0.025) 1px, transparent 1px, transparent 6px);
+}
+
+.vhs-case-genre {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.vhs-case-title {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.6rem, 5.5vw, 2.05rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--cream-100);
+  margin: 0;
+}
+
+.vhs-case-body {
+  padding: 1.1rem 1.25rem 1.3rem;
+  color: var(--ink-900);
+}
+
+.vhs-case-meta {
+  display: flex;
+  gap: 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--ink-900) 65%, transparent);
+  margin-bottom: 0.7rem;
+}
+
+.vhs-case-synopsis {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* la barra di trasporto — l'elemento firma dell'apparecchio:
+   SÌ / PASSA come tasti fisici, VETO come interruttore protetto */
+.stage-actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 1.75rem;
+}
+
+.stage-btn {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.85rem 1.6rem;
+  border-radius: var(--radius-btn);
+  border: 1px solid transparent;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s var(--ease-out), box-shadow 0.12s, background 0.15s;
+}
+
+.stage-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.stage-btn-pass {
+  background: var(--navy-800);
+  border-color: rgba(237, 233, 223, 0.2);
+  color: var(--cream-100);
+}
+
+.stage-btn-pass:hover {
+  border-color: var(--cream-100);
+}
+
+.stage-btn-rent {
+  background: var(--gold-500);
+  color: var(--ink-900);
+}
+
+.stage-btn-rent:hover {
+  background: var(--gold-600);
+}
+
+.stage-hint {
+  margin-top: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  opacity: 0.55;
+}
+
+/* interruttore protetto — striscia a righe diagonali come un
+   coperchio di sicurezza su un tasto di emergenza */
+.stage-veto {
+  display: block;
+  margin: 0.9rem auto 0;
+  background: var(--navy-900);
+  border: 1px solid var(--rewind-500);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rewind-500);
+  cursor: pointer;
+  padding: 0.4rem 0.75rem;
+  transition: background 0.15s, color 0.15s;
+}
+
+.stage-veto:hover {
+  background: var(--rewind-500);
+  color: var(--cream-100);
+}
+
+/* stato: mazzo esaurito */
+.stage-empty {
+  text-align: center;
+  color: var(--cream-200);
+  max-width: 20rem;
+}
+
+.stage-empty .stage-empty-icon {
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  color: var(--gold-500);
+  margin-bottom: 0.5rem;
+}
+
+.stage-empty h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.45rem;
+  letter-spacing: -0.005em;
+  margin: 0 0 0.5rem;
+  color: var(--cream-100);
+}
+
+.stage-empty p {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.stage-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+/* --- pannello destro: stato della stanza, letto come un readout --- */
+
+.side-panel {
+  border-left: 1px solid rgba(237, 233, 223, 0.1);
+  background: var(--navy-900);
+  padding: 1.5rem 1.25rem;
+}
+
+.tmdb-attribution {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  line-height: 1.5;
+  color: var(--cream-200);
+  opacity: 0.4;
+  margin: 0;
+}
+
+.summary .tmdb-attribution {
+  margin-top: 2.5rem;
+  max-width: 26rem;
+}
+
+.panel-block {
+  margin-bottom: 2rem;
+}
+
+.panel-block h4 {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  opacity: 0.6;
+  margin: 0 0 0.9rem;
+}
+
+.receipt-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px dashed rgba(237, 233, 223, 0.15);
+  color: var(--cream-100);
+}
+
+.receipt-line strong {
+  padding: 0.12rem 0.4rem;
+  font-size: 0.72rem;
+}
+
+.match-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.match-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.match-item .match-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-500);
+  flex-shrink: 0;
+  box-shadow: 0 0 6px var(--gold-500);
+}
+
+.match-empty {
+  font-size: 0.8rem;
+  color: var(--cream-200);
+  opacity: 0.6;
+  line-height: 1.5;
+  font-family: var(--font-mono);
+}
+
+.invite-box {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.invite-box input {
+  flex: 1;
+  min-width: 0;
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.18);
+  border-radius: 3px;
+  color: var(--cream-100);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 0.55rem 0.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invite-box button {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--navy-700);
+  color: var(--cream-100);
+  border: none;
+  border-radius: 3px;
+  padding: 0.5rem 0.7rem;
+  cursor: pointer;
+}
+
+.invite-box button:hover {
+  background: var(--gold-500);
+  color: var(--ink-900);
+}
+
+/* ============================================================
+   Il momento del match — l'unico picco d'energia, come una
+   spia REC che scatta a piena luminosità
+   ============================================================ */
+
+.channel-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 199;
+  background: var(--gold-500);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.channel-flash.is-active {
+  animation: channel-flash 0.4s ease-out;
+}
+
+@keyframes channel-flash {
+  0% { opacity: 0; }
+  12% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+
+.match-celebration {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(23, 22, 20, 0);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.3s var(--ease-out), background 0.3s var(--ease-out), visibility 0s linear 0.3s;
+}
+
+.match-celebration.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  background: rgba(23, 22, 20, 0.88);
+  transition: opacity 0.3s var(--ease-out), background 0.3s var(--ease-out), visibility 0s;
+}
+
+.confetti-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* coriandoli come spezzoni di nastro srotolato */
+.confetti-piece {
+  position: absolute;
+  top: -5%;
+  width: 6px;
+  height: 18px;
+  border-radius: 1px;
+  opacity: 0;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.35, 0.32, 0.55, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes confetti-fall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+  8% { opacity: 0.9; }
+  100% { transform: translateY(115vh) rotate(600deg); opacity: 0; }
+}
+
+.match-celebration-card {
+  position: relative;
+  width: min(360px, 100%);
+  background: var(--cream-100);
+  border-radius: var(--radius-card);
+  box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.65);
+  padding-bottom: 1.5rem;
+  text-align: center;
+}
+
+.match-celebration.is-visible .match-celebration-card {
+  animation: card-slam 0.4s var(--ease-out) forwards;
+}
+
+@keyframes card-slam {
+  0% { transform: scale(0.94) translateY(8px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+/* timbro tecnico — un rettangolo netto, non un francobollo festoso */
+.match-stamp {
+  position: absolute;
+  top: 1.4rem;
+  right: 1.3rem;
+  z-index: 2;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cream-100);
+  background: var(--gold-500);
+  border-radius: 2px;
+  padding: 0.35rem 0.7rem;
+  opacity: 0;
+}
+
+.match-celebration.is-visible .match-stamp {
+  animation: stamp-in 0.3s var(--ease-out) 0.25s forwards;
+}
+
+@keyframes stamp-in {
+  0% { transform: translateY(-4px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.match-celebration-art {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 1.1rem 1.3rem;
+  overflow: hidden;
+  background: var(--navy-950);
+  border-bottom: 3px solid var(--case-color, var(--teal-400));
+}
+
+.match-celebration-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(90deg, rgba(237, 233, 223, 0.025) 0px, rgba(237, 233, 223, 0.025) 1px, transparent 1px, transparent 6px);
+}
+
+.match-celebration-genre {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.match-celebration-title {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.7rem, 6.5vw, 2.2rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--cream-100);
+  margin: 0;
+}
+
+.match-celebration-copy {
+  font-size: 0.9rem;
+  color: var(--ink-900);
+  margin: 1.1rem 1.3rem 1.3rem;
+}
+
+.match-celebration-card .btn {
+  margin: 0 1.3rem;
+  width: calc(100% - 2.6rem);
+}
+
+/* ============================================================
+   RIEPILOGO — fine sessione, match ordinati per popolarità
+   ============================================================ */
+
+.summary {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 5vw, 2rem) 5rem;
+}
+
+.summary-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold-500);
+  margin: 0 0 0.75rem;
+}
+
+.summary-heading {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2rem, 5.5vw, 3rem);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  color: var(--cream-100);
+  margin: 0 0 0.9rem;
+}
+
+.summary-lede {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--cream-200);
+  max-width: 30rem;
+  margin: 0 0 2.5rem;
+}
+
+.summary-list {
+  list-style: none;
+  margin: 0 0 2.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.summary-item {
+  --case-color: var(--teal-400);
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.08);
+  border-left: 3px solid var(--case-color);
+  border-radius: var(--radius-card);
+  padding: 0.9rem 1.1rem;
+}
+
+.summary-rank {
+  font-size: 0.8rem;
+  padding: 0.15rem 0.4rem;
+}
+
+.summary-item-art {
+  display: none;
+}
+
+.summary-item-body h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: -0.005em;
+  margin: 0.15rem 0 0;
+  color: var(--cream-100);
+}
+
+.summary-item-genre {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--case-color) 75%, var(--cream-100));
+}
+
+.summary-item-votes {
+  display: inline-block;
+  font-size: 0.68rem;
+  padding: 0.12rem 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.summary-item-link {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  opacity: 0.45;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.summary-empty {
+  list-style: none;
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--cream-200);
+}
+
+.summary-empty p {
+  margin: 0 0 1.25rem;
+}
+
+.summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* ============================================================
+   CRONOLOGIA — sessioni passate e statistiche di gruppo
+   ============================================================ */
+
+.history-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.85rem;
+  margin: 0 0 2.5rem;
+}
+
+.history-stat-card {
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.08);
+  border-radius: var(--radius-card);
+  padding: 1.1rem 1.2rem;
+}
+
+.history-stat-card .value {
+  display: inline-block;
+  font-size: 1.5rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+
+.history-stat-card .label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cream-200);
+  opacity: 0.7;
+}
+
+.history-subheading {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: -0.005em;
+  color: var(--cream-100);
+  margin: 0 0 1rem;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0 0 2.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.history-session {
+  background: var(--navy-800);
+  border: 1px solid rgba(237, 233, 223, 0.08);
+  border-radius: var(--radius-card);
+  padding: 1rem 1.2rem;
+}
+
+.history-session-date {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-500);
+  margin: 0 0 0.5rem;
+}
+
+.history-session-titles {
+  font-size: 0.9rem;
+  color: var(--cream-100);
+  line-height: 1.6;
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+
+@media (max-width: 900px) {
+  .room-topbar {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+  }
+
+  .room-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .shelf-rail {
+    border-right: none;
+    border-bottom: 1px solid rgba(237, 233, 223, 0.1);
+    padding: 1rem;
+  }
+
+  .tape-list {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 0.3rem;
+  }
+
+  .tape-spine {
+    width: 120px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+
+  .tape-spine:hover,
+  .tape-spine.is-selected {
+    transform: translateY(-3px);
+  }
+
+  .side-panel {
+    border-left: none;
+    border-top: 1px solid rgba(237, 233, 223, 0.1);
+  }
+}
+
+@media (max-width: 640px) {
+  .how-it-works {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-item {
+    grid-template-columns: auto 1fr;
+  }
+
+  .summary-rank {
+    display: none;
+  }
+
+  .mode-choice {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-item-link {
+    grid-column: 1 / -1;
+    justify-self: start;
+    opacity: 0.6;
+  }
+}
