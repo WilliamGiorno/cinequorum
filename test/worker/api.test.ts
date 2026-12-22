@@ -57,6 +57,22 @@ describe("creazione stanza", () => {
     expect(String(indirizzo)).not.toMatch(/api_key|token|bearer/i);
   });
 
+  it("creaRoomNonChiedeFilmNonAncoraUsciti", async () => {
+    const fetchSpy = simulaTmdb();
+    await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, yearTo: 2000 }, "198.51.100.20"));
+    await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, yearTo: 2100 }, "198.51.100.20"));
+    const fino = fetchSpy.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("primary_release_date.lte"));
+    expect(fino).toEqual(["2000-12-31", new Date().toISOString().slice(0, 10)]);
+  });
+
+  it("creaRoomAccettaTuttiGliEsclusiCheIlFrontendPuoMandare", async () => {
+    simulaTmdb();
+    const exclude = Array.from({ length: 400 }, (_, i) => 1_000_000 + i);
+    const tutti = { genres: ["azione", "commedia", "scifi", "drammatico", "animazione"], providers: ["Netflix", "Prime Video", "Disney+", "NOW"] };
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, ...tutti, mood: "leggero", exclude }, "198.51.100.21"));
+    expect(risposta.status).toBe(201);
+  });
+
   it("creaRoomConPiattaformeFiltraPerUnaQualsiasiInItalia", async () => {
     const fetchSpy = simulaTmdb();
     const providers = ["Netflix", "Prime Video", "Disney+", "NOW"];

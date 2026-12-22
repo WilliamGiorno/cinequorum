@@ -257,7 +257,7 @@ function initCreateRoomForm() {
       yearTo: Number(toSelect.value),
       mode: /** @type {Modo} */ ($campo('input[name="match-mode"]:checked').value),
       mood: filterMode === "mood" ? $spuntato('input[name="mood"]:checked')?.value ?? null : null,
-      exclude: [...alreadyMatchedKeys()].map(Number).filter(Number.isSafeInteger),
+      exclude: [...alreadyMatchedKeys()].map(Number).filter(Number.isSafeInteger).slice(0, 400), // i più recenti: il Worker ha un tetto
     };
 
     submitBtn.disabled = true;
@@ -320,8 +320,8 @@ function creaSwipe(card, opzioni) {
   /** @param {PointerEvent} e */
   function giu(e) {
     if (!attivo || (e.pointerType === "mouse" && e.button !== 0)) return;
-    // il pulsante e la trama aperta, che scorre, non trascinano la card
-    if (/** @type {Element} */ (e.target).closest(".leggi, .aperta .sinossi")) return;
+    // il pulsante e il testo aperto, che scorre, non trascinano la card
+    if (/** @type {Element} */ (e.target).closest(".leggi, .aperta .card-testo")) return;
     premuto = true;
     gsap.killTweensOf(card);
     const x0 = dove("x");
@@ -473,12 +473,16 @@ function attiva(card) {
   sala.corrente = state.deck.find((m) => m.id === Number(card.dataset.id)) ?? null;
   const leggi = $(".leggi", card);
   const sinossi = $(".sinossi", card);
-  leggi.hidden = sinossi.scrollHeight <= sinossi.clientHeight;
+  // serve solo se titolo o trama sono tagliati; si rimisura quando la card cambia dimensione
+  new ResizeObserver(() => {
+    if (card.classList.contains("aperta")) return;
+    leggi.hidden = ![sinossi, $(".titolo", card)].some((testo) => testo.scrollHeight > testo.clientHeight + 8);
+  }).observe(card);
   leggi.addEventListener("click", () => {
     const aperta = card.classList.toggle("aperta");
     leggi.setAttribute("aria-expanded", String(aperta));
     leggi.textContent = aperta ? "Riduci" : "Leggi tutto";
-    sinossi.scrollTop = 0;
+    $(".card-testo", card).scrollTop = 0;
   });
   const si = $(".etichetta-si", card);
   const no = $(".etichetta-no", card);
@@ -863,6 +867,7 @@ function apriMatch(film, si, membri, senzaDiTe) {
   const card = $$(".card", schermo);
   const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti")];
   zonaVoto.inert = true;
+  card.forEach((c) => { c.inert = true; });
   pro.hidden = false;
   zonaMatch.hidden = false;
   if (sala.sequenza) sala.sequenza.kill();
@@ -907,6 +912,8 @@ function chiudiMatch(subito = false) {
     pro.hidden = true;
     zonaMatch.hidden = true;
     zonaVoto.inert = false;
+    const sopra = cardSopra();
+    if (sopra) sopra.inert = false;
     gsap.set(["#luci", "#fila", pro, zonaVoto, zonaMatch, ...card], { clearProps: "opacity,filter,transform" });
     const s = cardSotto();
     if (s) gsap.set(s, { scale: 0.94 }); // la card sotto tiene la sua scala ridotta

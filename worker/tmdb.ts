@@ -33,11 +33,13 @@ export async function cercaMazzo(
   baseUrl: string,
 ): Promise<FilmTmdb[]> {
   const idGeneri = filtri.genres.map((tag) => GENERI_TMDB[tag]).filter(Boolean);
+  const oggi = new Date().toISOString().slice(0, 10);
+  const finoA = `${filtri.yearTo}-12-31`;
   const parametri = new URLSearchParams({
     language: "it-IT",
     sort_by: "popularity.desc",
     "primary_release_date.gte": `${filtri.yearFrom}-01-01`,
-    "primary_release_date.lte": `${filtri.yearTo}-12-31`,
+    "primary_release_date.lte": finoA < oggi ? finoA : oggi, // niente film non ancora usciti
     include_adult: "false",
   });
   if (idGeneri.length > 0) parametri.set("with_genres", idGeneri.join(","));
