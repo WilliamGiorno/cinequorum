@@ -103,7 +103,7 @@ afterEach(() => {
 });
 
 describe("stanza in tempo reale", () => {
-  it("joinRiceveloStatoConMazzoSenzaChiaveTmdb", async () => {
+  it("joinRiceveloStatoConMazzoSenzaTokenTmdb", async () => {
     const roomId = await creaStanza();
     const anna = await collegaClient(roomId);
     anna.invia({ tipo: "join", uid: UID_ANNA, nome: "Anna" });
@@ -112,7 +112,7 @@ describe("stanza in tempo reale", () => {
     expect(stato.mazzo).toHaveLength(2);
     expect(stato.partecipanti).toEqual(["Anna"]);
     expect(stato.tuoi).toEqual({});
-    expect(JSON.stringify(stato)).not.toContain("chiave-tmdb-di-prova");
+    expect(JSON.stringify(stato)).not.toContain("token-tmdb-di-prova");
     anna.chiudi();
   });
 

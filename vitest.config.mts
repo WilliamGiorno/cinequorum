@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: "./wrangler.toml" },
-      miniflare: { bindings: { TMDB_API_KEY: "chiave-tmdb-di-prova" } },
+      miniflare: { bindings: { TMDB_READ_TOKEN: "token-tmdb-di-prova" } },
     }),
   ],
   test: { include: ["test/worker/**/*.test.ts"] },

@@ -26,7 +26,7 @@ export default {
 
 /**
  * `POST /api/rooms`: valida i filtri, genera il mazzo da TMDB una sola volta e lo salva in una
- * nuova stanza (Durable Object). La chiave TMDB resta nel Worker: la risposta non la contiene mai.
+ * nuova stanza (Durable Object). Il token TMDB resta nel Worker: la risposta non lo contiene mai.
  */
 async function creaStanza(request: Request, env: Env): Promise<Response> {
   const ip = request.headers.get("cf-connecting-ip") ?? "sconosciuto";
@@ -51,7 +51,7 @@ async function creaStanza(request: Request, env: Env): Promise<Response> {
 
   let mazzo: FilmTmdb[];
   try {
-    mazzo = await cercaMazzo(filtri, exclude, env.TMDB_API_KEY, env.TMDB_BASE_URL);
+    mazzo = await cercaMazzo(filtri, exclude, env.TMDB_READ_TOKEN, env.TMDB_BASE_URL);
   } catch (errore) {
     if (errore instanceof ErroreTmdb) return json({ errore: "TMDB non risponde, riprova tra poco." }, 502);
     throw errore;

@@ -76,7 +76,7 @@ Scelta effettiva:
 - **TMDB (The Movie Database)** — fonte primaria. Gratuita per uso non commerciale, rate limit generoso (~40-50 req/s), copre poster, sinossi, cast, generi, trailer, e — tramite l'integrazione con JustWatch — la disponibilità streaming per regione. Richiede solo attribuzione visibile in UI ("Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB").
 - **OMDb** — fonte secondaria, solo per mostrare esplicitamente il voto IMDb accanto a quello TMDB (dato che OMDb aggrega anche i rating IMDb). Tier gratuito limitato a 1.000 richieste/giorno: da usare con cache aggressiva sul backend, mai chiamata diretta dal client per ogni card.
 
-Entrambe le chiavi API vanno tenute lato server (il Worker), mai esposte al client. Qui il Worker chiama TMDB una volta sola per stanza; la chiave non torna mai nelle risposte né nel frontend.
+Entrambi i segreti vanno tenuti lato server (il Worker), mai esposti al client. Qui il Worker chiama TMDB una volta sola per stanza, con il token di lettura nell'header `Authorization`: non compare mai nell'indirizzo, nelle risposte né nel frontend.
 
 ---
 

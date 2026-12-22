@@ -29,12 +29,11 @@ export class ErroreTmdb extends Error {}
 export async function cercaMazzo(
   filtri: Pick<FiltriStanza, "genres" | "providers" | "yearFrom" | "yearTo">,
   esclusi: number[],
-  apiKey: string,
+  token: string,
   baseUrl: string,
 ): Promise<FilmTmdb[]> {
   const idGeneri = filtri.genres.map((tag) => GENERI_TMDB[tag]).filter(Boolean);
   const parametri = new URLSearchParams({
-    api_key: apiKey,
     language: "it-IT",
     sort_by: "popularity.desc",
     "primary_release_date.gte": `${filtri.yearFrom}-01-01`,
@@ -50,7 +49,10 @@ export async function cercaMazzo(
 
   let corpo: TmdbDiscover;
   try {
-    const risposta = await fetch(`${baseUrl}/discover/movie?${parametri}`);
+    const risposta = await fetch(`${baseUrl}/discover/movie?${parametri}`, {
+      // il token sta nell'header, non nell'indirizzo: gli indirizzi finiscono in log e tracce
+      headers: { authorization: `Bearer ${token}` },
+    });
     if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
     corpo = (await risposta.json()) as TmdbDiscover;
   } catch (errore) {

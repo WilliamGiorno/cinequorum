@@ -34,4 +34,4 @@ simple = { limit = 5, period = 60 }
 
 [vars]
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
-# Secret, not here: TMDB_API_KEY. Locally in .dev.vars, in production with `npx wrangler secret put TMDB_API_KEY`.
+# Secret, not here: TMDB_READ_TOKEN. Locally in .dev.vars, in production with `npx wrangler secret put TMDB_READ_TOKEN`.

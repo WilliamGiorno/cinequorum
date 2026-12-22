@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const CHIAVE_TMDB = "chiave-tmdb-di-prova";
+const TOKEN_TMDB = "token-tmdb-di-prova";
 const FILM_TMDB = [
   { id: 101, title: "Alien", overview: "Un segnale.", poster_path: "/alien.jpg", release_date: "1979-05-25", genre_ids: [878], vote_average: 8.1 },
   { id: 102, title: "Il Grande Lebowski", overview: "Un tappeto.", poster_path: null, release_date: "1998-03-06", genre_ids: [35], vote_average: 7.3 },
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe("creazione stanza", () => {
-  it("creaRoomConMazzoTmdbEChiaveSoloLatoServer", async () => {
+  it("creaRoomConMazzoTmdbETokenSoloLatoServer", async () => {
     const fetchSpy = simulaTmdb();
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.10"));
     const testo = await risposta.text();
@@ -41,12 +41,20 @@ describe("creazione stanza", () => {
     const corpo = JSON.parse(testo) as { roomId: string; deckSize: number };
     expect(corpo.roomId).toMatch(/^[0-9a-f]{64}$/);
     expect(corpo.deckSize).toBe(FILM_TMDB.length);
-    expect(testo).not.toContain(CHIAVE_TMDB);
+    expect(testo).not.toContain(TOKEN_TMDB);
 
     const urlChiamato = new URL(String(fetchSpy.mock.calls[0][0]));
-    expect(urlChiamato.searchParams.get("api_key")).toBe(CHIAVE_TMDB);
     expect(urlChiamato.searchParams.get("with_genres")).toBe("878,35");
     expect(urlChiamato.searchParams.get("primary_release_date.gte")).toBe("1970-01-01");
+  });
+
+  it("chiamaTmdbColTokenNellHeaderESenzaSegretiNellIndirizzo", async () => {
+    const fetchSpy = simulaTmdb();
+    await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.19"));
+    const [indirizzo, opzioni] = fetchSpy.mock.calls[0];
+    expect(new Headers(opzioni?.headers).get("authorization")).toBe(`Bearer ${TOKEN_TMDB}`);
+    expect(String(indirizzo)).not.toContain(TOKEN_TMDB);
+    expect(String(indirizzo)).not.toMatch(/api_key|token|bearer/i);
   });
 
   it("creaRoomConPiattaformeFiltraPerUnaQualsiasiInItalia", async () => {
@@ -79,7 +87,7 @@ describe("creazione stanza", () => {
     simulaTmdb(FILM_TMDB, 500);
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.12"));
     expect(risposta.status).toBe(502);
-    expect(await risposta.text()).not.toContain(CHIAVE_TMDB);
+    expect(await risposta.text()).not.toContain(TOKEN_TMDB);
   });
 
   it("creaRoomRifiutaCorpoOltreIlLimiteSenzaChiamareTmdb", async () => {
