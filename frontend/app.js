@@ -1074,6 +1074,7 @@ function apriMatch(film, voti, nota) {
   pro.hidden = false;
   zonaMatch.hidden = false;
   if (sala.sequenza) sala.sequenza.kill();
+  gsap.killTweensOf("#fine"); // se stava entrando non deve riaffiorare dietro la proiezione
 
   if (ridotto()) {
     gsap.set(card, { opacity: 0 });
