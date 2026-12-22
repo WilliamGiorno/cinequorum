@@ -1,4 +1,5 @@
-import { exports } from "cloudflare:workers";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const FILM_TMDB = [
@@ -76,12 +77,104 @@ async function collegaClient(roomId: string): Promise<Client> {
   return new Client(socket);
 }
 
+/** Fa entrare in sala tante persone quante ne servono, con uid "uid-membro-0", "uid-membro-1", … */
+async function faiEntrare(roomId: string, quanti: number, da = 0): Promise<Client[]> {
+  const client: Client[] = [];
+  for (let i = da; i < da + quanti; i++) {
+    const nuovo = await collegaClient(roomId);
+    nuovo.invia({ tipo: "join", uid: `uid-membro-${i}`, nome: `Membro ${i}` });
+    await nuovo.attendiTipo("stanza");
+    client.push(nuovo);
+  }
+  return client;
+}
+
+/** Vota e aspetta che la stanza abbia contato il voto (il match, se scatta, arriva prima del conteggio). */
+async function vota(client: Client, decisione: "rented" | "passed" | "vetoed", votantiAttesi: number, movieId = 201): Promise<void> {
+  client.invia({ tipo: "swipe", movieId, decisione });
+  await client.attendi(
+    (m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, { votanti: number }>)[String(movieId)]?.votanti === votantiAttesi,
+  );
+}
+
+const haMatch = (client: Client) => client.messaggi.some((m) => m.tipo === "match");
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("stanza in tempo reale", () => {
-  it("joinRiceveloStatoConMazzoSenzaChiaveTmdb", async () => {
+  it("salaPienaRifiutaIlVentunesimoMaFaRientrareChiCEra", async () => {
+    const roomId = await creaStanza();
+    const membri = await faiEntrare(roomId, 20);
+    const inPiu = await collegaClient(roomId);
+    inPiu.invia({ tipo: "join", uid: "uid-membro-20", nome: "Uno di troppo" });
+    expect(await inPiu.attendiTipo("errore")).toMatchObject({ motivo: expect.stringContaining("piena") });
+    membri[0].chiudi();
+    await faiEntrare(roomId, 1);
+  });
+
+  it("troppeConnessioniVengonoRifiutate", async () => {
+    const roomId = await creaStanza();
+    for (let i = 0; i < 40; i++) await collegaClient(roomId);
+    const risposta = await exports.default.fetch(
+      new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
+    );
+    expect(risposta.status).toBe(503);
+  });
+
+  it("chiMandaTroppiMessaggiVieneScollegato", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza("unanimita"), 2);
+    for (let i = 0; i < 61; i++) bruno.inviaTesto("null");
+    await anna.attendi((m) => m.tipo === "aggiornamento" && (m.partecipanti as string[]).length === 1, anna.messaggi.length);
+  });
+
+  it("unAltroSitoNonPuoCollegarsi", async () => {
+    const roomId = await creaStanza();
+    const daSito = (origin: string) =>
+      exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket", origin } }));
+    expect((await daSito("https://altro.test")).status).toBe(403);
+    expect((await daSito("https://cinequorum.test")).status).toBe(101);
+  });
+
+  it("stanzaScadutaSiCancellaSoloQuandoEVuota", async () => {
+    const roomId = await creaStanza();
+    const stanza = env.ROOM.get(env.ROOM.idFromString(roomId));
+    const [anna] = await faiEntrare(roomId, 1);
+    const esiste = async () => (await exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`))).status !== 404;
+    expect(await runDurableObjectAlarm(stanza)).toBe(true);
+    expect(await esiste(), "c'è ancora Anna").toBe(true);
+    anna.chiudi();
+    await vi.waitFor(() => runInDurableObject(stanza, (_, ctx) => expect(ctx.getWebSockets()).toHaveLength(0)));
+    expect(await runDurableObjectAlarm(stanza)).toBe(true);
+    expect(await esiste()).toBe(false);
+  });
+
+  it("messaggioNullRiceveUnErrore", async () => {
+    const anna = await collegaClient(await creaStanza());
+    anna.inviaTesto("null");
+    expect(await anna.attendiTipo("errore")).toMatchObject({ motivo: "Messaggio non valido." });
+  });
+
+  it("chiNonEEntratoNonRiceveNienteDellaSala", async () => {
+    const roomId = await creaStanza();
+    const spione = await collegaClient(roomId);
+    const [anna] = await faiEntrare(roomId, 1);
+    await vota(anna, "passed", 1);
+    expect(spione.messaggi).toEqual([]);
+  });
+
+  it("votoRipetutoNonRitrasmetteAllaSala", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza("unanimita"), 2);
+    await vota(anna, "passed", 1);
+    const da = anna.messaggi.length;
+    anna.invia({ tipo: "swipe", movieId: 201, decisione: "passed" });
+    await vota(bruno, "passed", 2);
+    await anna.attendiTipo("aggiornamento", da);
+    expect(anna.messaggi.slice(da)).toHaveLength(1);
+  });
+
+  it("joinRiceveloStatoConMazzoSenzaTokenTmdb", async () => {
     const roomId = await creaStanza();
     const anna = await collegaClient(roomId);
     anna.invia({ tipo: "join", uid: UID_ANNA, nome: "Anna" });
@@ -90,7 +183,7 @@ describe("stanza in tempo reale", () => {
     expect(stato.mazzo).toHaveLength(2);
     expect(stato.partecipanti).toEqual(["Anna"]);
     expect(stato.tuoi).toEqual({});
-    expect(JSON.stringify(stato)).not.toContain("chiave-tmdb-di-prova");
+    expect(JSON.stringify(stato)).not.toContain("token-tmdb-di-prova");
     anna.chiudi();
   });
 
@@ -111,7 +204,7 @@ describe("stanza in tempo reale", () => {
     anna.invia({ tipo: "swipe", movieId: 201, decisione: "rented" });
     const matchAnna = await anna.attendiTipo("match");
     const matchBruno = await bruno.attendiTipo("match");
-    expect(matchAnna).toEqual({ tipo: "match", movieId: 201, si: 2, votanti: 2 });
+    expect(matchAnna).toEqual({ tipo: "match", movieId: 201, si: 2, membri: 2 });
     expect(matchBruno).toEqual(matchAnna);
     anna.chiudi();
     bruno.chiudi();
@@ -132,14 +225,14 @@ describe("stanza in tempo reale", () => {
     expect(testoDiAnna, "Anna vede solo il conteggio aggregato").not.toContain(UID_BRUNO);
     expect(testoDiAnna).not.toContain("passed");
     expect(anna.messaggi.find((m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, unknown>)["202"])?.conteggi).toEqual({
-      "202": { si: 0, votanti: 1 },
+      "202": { votanti: 1 },
     });
 
     const terza = await collegaClient(roomId);
     terza.invia({ tipo: "join", uid: "uid-terza-0003", nome: "Terza" });
     const stato = await terza.attendiTipo("stanza");
     expect(stato.tuoi).toEqual({});
-    expect(stato.conteggi).toEqual({ "202": { si: 0, votanti: 1 } });
+    expect(stato.conteggi).toEqual({ "202": { votanti: 1 } });
     anna.chiudi();
     bruno.chiudi();
     terza.chiudi();
@@ -157,7 +250,7 @@ describe("stanza in tempo reale", () => {
 
     anna.invia({ tipo: "swipe", movieId: 202, decisione: "rented" });
     const aggiornamento = await anna.attendi((m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, unknown>)["202"] !== undefined);
-    expect(aggiornamento.conteggi, "il voto resta uno solo, a nome di Anna").toEqual({ "202": { si: 1, votanti: 1 } });
+    expect(aggiornamento.conteggi, "il voto resta uno solo, a nome di Anna").toEqual({ "202": { votanti: 1 } });
     expect(aggiornamento.partecipanti).toEqual(["Anna"]);
     anna.chiudi();
   });
@@ -230,5 +323,111 @@ describe("stanza in tempo reale", () => {
     expect((await bruno.attendiTipo("stanza")).conteggi).toEqual({});
     anna.chiudi();
     bruno.chiudi();
+  });
+});
+
+describe("soglia sui membri della stanza", () => {
+  it("in4IlMatchScattaAlTerzoSiSenzaAspettareIlQuarto", async () => {
+    const membri = await faiEntrare(await creaStanza("maggioranza"), 4);
+    await vota(membri[0], "rented", 1);
+    expect(haMatch(membri[0]), "1 sì su 4").toBe(false);
+    await vota(membri[1], "rented", 2);
+    expect(haMatch(membri[1]), "2 sì su 4").toBe(false);
+    await vota(membri[2], "rented", 3);
+    expect(await membri[3].attendiTipo("match")).toEqual({ tipo: "match", movieId: 201, si: 3, membri: 4 });
+    membri.forEach((m) => m.chiudi());
+  });
+
+  it("unanimitaAspettaIlSiDiTuttiIMembri", async () => {
+    const membri = await faiEntrare(await creaStanza("unanimita"), 3);
+    await vota(membri[0], "rented", 1);
+    await vota(membri[1], "rented", 2);
+    expect(haMatch(membri[1]), "il terzo non ha ancora votato").toBe(false);
+    await vota(membri[2], "passed", 3);
+    expect(haMatch(membri[2]), "un no, o un veto, blocca l'unanimità").toBe(false);
+    membri[2].invia({ tipo: "swipe", movieId: 201, decisione: "rented" });
+    expect(await membri[0].attendiTipo("match")).toEqual({ tipo: "match", movieId: 201, si: 3, membri: 3 });
+    membri.forEach((m) => m.chiudi());
+  });
+
+  it("chiSiDisconnetteRestaMembroEIlSuoVotoVale", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 4);
+    await vota(membri[0], "rented", 1);
+    membri[0].chiudi();
+    membri[3].chiudi();
+    await membri[1].attendi((m) => m.tipo === "aggiornamento" && (m.partecipanti as string[]).length === 2);
+    await vota(membri[1], "rented", 2);
+    expect(haMatch(membri[1]), "2 sì su 4 membri, anche se in sala sono in 2").toBe(false);
+
+    const [rientrato] = await faiEntrare(roomId, 1, 3);
+    await vota(rientrato, "rented", 3);
+    expect(await membri[1].attendiTipo("match"), "chi rientra non conta due volte").toMatchObject({ si: 3, membri: 4 });
+    [membri[1], membri[2], rientrato].forEach((m) => m.chiudi());
+  });
+
+  it("chiEntraTardiAlzaLaSogliaMaNonToglieIMatchGiaScattati", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 2);
+    await vota(membri[0], "rented", 1);
+    await vota(membri[1], "rented", 2);
+    expect(await membri[0].attendiTipo("match")).toMatchObject({ movieId: 201, si: 2, membri: 2 });
+
+    const tardi = await faiEntrare(roomId, 2, 2);
+    const stato = await tardi[1].attendiTipo("stanza");
+    expect(stato.match).toEqual([{ movieId: 201, si: 2, membri: 2 }]);
+    await vota(membri[0], "rented", 1, 202);
+    await vota(membri[1], "rented", 2, 202);
+    expect(membri[1].messaggi.some((m) => m.tipo === "match" && m.movieId === 202), "ora 2 sì su 4 non bastano").toBe(false);
+    [...membri, ...tardi].forEach((m) => m.chiudi());
+  });
+});
+
+describe("voti annullati e veti", () => {
+  const conteggio = (m: { [chiave: string]: unknown }, movieId = "201") => (m.conteggi as Record<string, unknown> | undefined)?.[movieId];
+
+  it("ilVotoAnnullatoSparisceDalServerENonAiutaUnMatch", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 3);
+    await vota(membri[0], "rented", 1);
+    const da = membri[1].messaggi.length;
+    membri[0].invia({ tipo: "annulla", movieId: 201 });
+    await membri[1].attendi((m) => m.tipo === "aggiornamento" && conteggio(m) === undefined, da);
+    await vota(membri[1], "rented", 1);
+    expect(haMatch(membri[1]), "il sì annullato non conta più: 1 su 3").toBe(false);
+
+    membri[0].chiudi();
+    const [ricaricato] = await faiEntrare(roomId, 1, 0);
+    expect((await ricaricato.attendiTipo("stanza")).tuoi).toEqual({});
+    [ricaricato, membri[1], membri[2]].forEach((m) => m.chiudi());
+  });
+
+  it("annullareToccaSoloIlProprioVotoENonUnMatchGiaScattato", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 3);
+    await vota(membri[0], "rented", 1);
+    let da = membri[2].messaggi.length;
+    membri[2].invia({ tipo: "annulla", movieId: 201 });
+    expect(conteggio(await membri[2].attendiTipo("aggiornamento", da)), "il voto altrui resta").toEqual({ votanti: 1 });
+
+    await vota(membri[1], "rented", 2);
+    da = membri[0].messaggi.length;
+    membri[0].invia({ tipo: "annulla", movieId: 201 });
+    expect(conteggio(await membri[0].attendiTipo("aggiornamento", da))).toEqual({ votanti: 2 });
+    membri.forEach((m) => m.chiudi());
+  });
+
+  it("ilVetoRestaUnVetoDopoIlRicaricamentoEContaComeUnNo", async () => {
+    const roomId = await creaStanza("unanimita");
+    const membri = await faiEntrare(roomId, 2);
+    await vota(membri[0], "vetoed", 1);
+    await vota(membri[1], "rented", 2);
+    expect(haMatch(membri[1])).toBe(false);
+    expect(JSON.stringify(membri[1].messaggi), "agli altri il veto non si vede").not.toContain("vetoed");
+
+    membri[0].chiudi();
+    const [ricaricato] = await faiEntrare(roomId, 1, 0);
+    expect((await ricaricato.attendiTipo("stanza")).tuoi).toEqual({ "201": "vetoed" });
+    [ricaricato, membri[1]].forEach((m) => m.chiudi());
   });
 });

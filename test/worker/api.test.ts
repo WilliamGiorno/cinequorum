@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const CHIAVE_TMDB = "chiave-tmdb-di-prova";
+const TOKEN_TMDB = "token-tmdb-di-prova";
 const FILM_TMDB = [
   { id: 101, title: "Alien", overview: "Un segnale.", poster_path: "/alien.jpg", release_date: "1979-05-25", genre_ids: [878], vote_average: 8.1 },
   { id: 102, title: "Il Grande Lebowski", overview: "Un tappeto.", poster_path: null, release_date: "1998-03-06", genre_ids: [35], vote_average: 7.3 },
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe("creazione stanza", () => {
-  it("creaRoomConMazzoTmdbEChiaveSoloLatoServer", async () => {
+  it("creaRoomConMazzoTmdbETokenSoloLatoServer", async () => {
     const fetchSpy = simulaTmdb();
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.10"));
     const testo = await risposta.text();
@@ -41,12 +41,55 @@ describe("creazione stanza", () => {
     const corpo = JSON.parse(testo) as { roomId: string; deckSize: number };
     expect(corpo.roomId).toMatch(/^[0-9a-f]{64}$/);
     expect(corpo.deckSize).toBe(FILM_TMDB.length);
-    expect(testo).not.toContain(CHIAVE_TMDB);
+    expect(testo).not.toContain(TOKEN_TMDB);
 
     const urlChiamato = new URL(String(fetchSpy.mock.calls[0][0]));
-    expect(urlChiamato.searchParams.get("api_key")).toBe(CHIAVE_TMDB);
     expect(urlChiamato.searchParams.get("with_genres")).toBe("878,35");
     expect(urlChiamato.searchParams.get("primary_release_date.gte")).toBe("1970-01-01");
+  });
+
+  it("chiamaTmdbColTokenNellHeaderESenzaSegretiNellIndirizzo", async () => {
+    const fetchSpy = simulaTmdb();
+    await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.19"));
+    const [indirizzo, opzioni] = fetchSpy.mock.calls[0];
+    expect(new Headers(opzioni?.headers).get("authorization")).toBe(`Bearer ${TOKEN_TMDB}`);
+    expect(String(indirizzo)).not.toContain(TOKEN_TMDB);
+    expect(String(indirizzo)).not.toMatch(/api_key|token|bearer/i);
+  });
+
+  it("creaRoomNonChiedeFilmNonAncoraUsciti", async () => {
+    const fetchSpy = simulaTmdb();
+    await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, yearTo: 2000 }, "198.51.100.20"));
+    await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, yearTo: 2100 }, "198.51.100.20"));
+    const fino = fetchSpy.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("primary_release_date.lte"));
+    expect(fino).toEqual(["2000-12-31", new Date().toISOString().slice(0, 10)]);
+  });
+
+  it("creaRoomAccettaTuttiGliEsclusiCheIlFrontendPuoMandare", async () => {
+    simulaTmdb();
+    const exclude = Array.from({ length: 400 }, (_, i) => 1_000_000 + i);
+    const tutti = { genres: ["azione", "commedia", "scifi", "drammatico", "animazione"], providers: ["Netflix", "Prime Video", "Disney+", "NOW"] };
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, ...tutti, mood: "leggero", exclude }, "198.51.100.21"));
+    expect(risposta.status).toBe(201);
+  });
+
+  it("creaRoomConPiattaformeFiltraPerUnaQualsiasiInItalia", async () => {
+    const fetchSpy = simulaTmdb();
+    const providers = ["Netflix", "Prime Video", "Disney+", "NOW"];
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, providers }, "198.51.100.17"));
+    expect(risposta.status).toBe(201);
+    const { searchParams } = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(searchParams.get("with_watch_providers")).toBe("8|119|337|39");
+    expect(searchParams.get("watch_region")).toBe("IT");
+  });
+
+  it("creaRoomSenzaPreferenzaNonFiltraPerPiattaforma", async () => {
+    const fetchSpy = simulaTmdb();
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, providers: [] }, "198.51.100.18"));
+    expect(risposta.status).toBe(201);
+    const { searchParams } = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(searchParams.has("with_watch_providers")).toBe(false);
+    expect(searchParams.has("watch_region")).toBe(false);
   });
 
   it("creaRoomEscludeITitoliGiaVisti", async () => {
@@ -60,7 +103,7 @@ describe("creazione stanza", () => {
     simulaTmdb(FILM_TMDB, 500);
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.12"));
     expect(risposta.status).toBe(502);
-    expect(await risposta.text()).not.toContain(CHIAVE_TMDB);
+    expect(await risposta.text()).not.toContain(TOKEN_TMDB);
   });
 
   it("creaRoomRifiutaCorpoOltreIlLimiteSenzaChiamareTmdb", async () => {
@@ -115,6 +158,7 @@ describe("validazione dei filtri", () => {
     ["corpo che non è un oggetto", []],
     ["genere sconosciuto", { ...FILTRI_VALIDI, genres: ["horror"] }],
     ["genere che è una proprietà di Object", { ...FILTRI_VALIDI, genres: ["constructor"] }],
+    ["servizio che è una proprietà di Object", { ...FILTRI_VALIDI, providers: ["constructor"] }],
     ["servizio sconosciuto", { ...FILTRI_VALIDI, providers: ["Pluto"] }],
     ["anno fuori intervallo", { ...FILTRI_VALIDI, yearTo: 1800 }],
     ["anno iniziale dopo il finale", { ...FILTRI_VALIDI, yearFrom: 2020, yearTo: 2000 }],

@@ -19,3 +19,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Google Chrome è già sul runner ubuntu: nessun browser da scaricare
+      - run: npm run test:e2e
+      - run: npm run smoke

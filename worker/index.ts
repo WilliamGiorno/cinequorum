@@ -9,7 +9,11 @@ const RE_ID_STANZA = /^[0-9a-f]{64}$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, origin } = new URL(request.url);
+
+    // i browser dichiarano da quale sito parte la richiesta: gli altri siti non creano stanze né aprono WebSocket qui
+    const provenienza = request.headers.get("origin");
+    if (provenienza && provenienza !== origin) return json({ errore: "Origine non ammessa." }, 403);
 
     if (request.method === "POST" && pathname === "/api/rooms") return creaStanza(request, env);
 
@@ -26,7 +30,7 @@ export default {
 
 /**
  * `POST /api/rooms`: valida i filtri, genera il mazzo da TMDB una sola volta e lo salva in una
- * nuova stanza (Durable Object). La chiave TMDB resta nel Worker: la risposta non la contiene mai.
+ * nuova stanza (Durable Object). Il token TMDB resta nel Worker: la risposta non lo contiene mai.
  */
 async function creaStanza(request: Request, env: Env): Promise<Response> {
   const ip = request.headers.get("cf-connecting-ip") ?? "sconosciuto";
@@ -51,10 +55,11 @@ async function creaStanza(request: Request, env: Env): Promise<Response> {
 
   let mazzo: FilmTmdb[];
   try {
-    mazzo = await cercaMazzo(filtri, exclude, env.TMDB_API_KEY, env.TMDB_BASE_URL);
+    mazzo = await cercaMazzo(filtri, exclude, env.TMDB_READ_TOKEN, env.TMDB_BASE_URL);
   } catch (errore) {
-    if (errore instanceof ErroreTmdb) return json({ errore: "TMDB non risponde, riprova tra poco." }, 502);
-    throw errore;
+    if (!(errore instanceof ErroreTmdb)) throw errore;
+    console.error(errore.message); // nei log si distingue un token sbagliato (401) da TMDB fermo
+    return json({ errore: "TMDB non risponde, riprova tra poco." }, 502);
   }
   if (mazzo.length === 0) return json({ errore: "Nessun titolo TMDB corrisponde a questi filtri." }, 422);
 

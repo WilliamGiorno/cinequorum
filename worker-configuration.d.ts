@@ -5,7 +5,7 @@ interface __BaseEnv_Env {
 	CREATE_ROOM_LIMITER: RateLimit;
 	ASSETS: Fetcher;
 	TMDB_BASE_URL: "https://api.themoviedb.org/3";
-	TMDB_API_KEY: string;
+	TMDB_READ_TOKEN: string;
 	ROOM: DurableObjectNamespace<import("./worker/index").Room>;
 }
 declare namespace Cloudflare {
@@ -20,7 +20,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TMDB_BASE_URL" | "TMDB_API_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TMDB_BASE_URL" | "TMDB_READ_TOKEN">> {}
 }
 declare module "*.txt" {
 	const value: string;

@@ -1,12 +1,11 @@
 import type { FiltriStanza, Modo } from "../tipi/modello";
-import { GENERI_TMDB } from "./tmdb";
+import { GENERI_TMDB, PROVIDER_TMDB } from "./tmdb";
 
 /** Richiesta di creazione stanza: i filtri dell'host più i titoli già visti insieme da escludere. */
 export interface RichiestaStanza extends FiltriStanza {
   exclude: number[];
 }
 
-const PROVIDER_AMMESSI = ["Netflix", "Prime Video", "Disney+", "NOW"];
 const MOOD_AMMESSI = ["leggero", "intenso", "piangere"];
 const MODI_AMMESSI: readonly Modo[] = ["maggioranza", "unanimita"];
 const ANNO_MINIMO = 1900;
@@ -28,7 +27,7 @@ export function leggiRichiesta(corpo: unknown): EsitoRichiesta {
   const dati = corpo as Record<string, unknown>;
 
   const generi = lista(dati.genres, 5, (valore) => typeof valore === "string" && Object.hasOwn(GENERI_TMDB, valore)) as string[] | null;
-  const servizi = lista(dati.providers, PROVIDER_AMMESSI.length, (valore) => PROVIDER_AMMESSI.includes(valore as string)) as string[] | null;
+  const servizi = lista(dati.providers, Object.keys(PROVIDER_TMDB).length, (valore) => typeof valore === "string" && Object.hasOwn(PROVIDER_TMDB, valore)) as string[] | null;
   const esclusi = lista(dati.exclude ?? [], MAX_ESCLUSI, (valore) => Number.isSafeInteger(valore) && (valore as number) > 0) as number[] | null;
   if (!generi || !servizi || !esclusi) {
     return { ok: false, motivo: "Generi, servizi o titoli esclusi non validi." };

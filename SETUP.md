@@ -6,7 +6,7 @@ CineQuorum è un Worker di Cloudflare con Static Assets (`frontend/`), una Durab
 
 - Node.js 22 e npm
 - Un account Cloudflare, con il Worker `cinequorum` e il dominio su cui lo servi (il custom domain è in `wrangler.toml`)
-- Una chiave API TMDB, gratuita: si chiede su [themoviedb.org](https://www.themoviedb.org/settings/api) (serve un account TMDB)
+- Il token di lettura TMDB («API Read Access Token»), gratuito: è nella pagina [themoviedb.org](https://www.themoviedb.org/settings/api) (serve un account TMDB)
 
 ## Installazione
 
@@ -16,11 +16,11 @@ npm ci
 
 ## Sviluppo locale
 
-1. Copia il file dei segreti locali e incolla la tua chiave TMDB:
+1. Copia il file dei segreti locali e incolla il tuo token TMDB:
 
    ```bash
    cp .dev.vars.example .dev.vars
-   # poi in .dev.vars: TMDB_API_KEY=la-tua-chiave
+   # poi in .dev.vars: TMDB_READ_TOKEN=il-tuo-token
    ```
 
    `.dev.vars` non va mai committato (è in `.gitignore`).
@@ -38,7 +38,11 @@ npm ci
 ```bash
 npm run typecheck   # tipi del frontend (JSDoc) e del Worker
 npm test            # regola del match (node:test) e test del Worker (vitest, runtime Workers)
+npm run test:e2e    # partita a due in due browser isolati (Playwright, Google Chrome di sistema)
+npm run smoke       # controllo breve; con BASE_URL=https://… prova un sito già pubblicato
 ```
+
+I test nel browser avviano da soli `wrangler dev` e un TMDB simulato: non serve il token.
 
 I test del Worker non chiamano TMDB: la fetch è simulata. Il limite di creazione (5 al minuto per IP) è attivo anche nei test.
 
@@ -50,10 +54,10 @@ I test del Worker non chiamano TMDB: la fetch è simulata. Il limite di creazion
    npx wrangler login
    ```
 
-2. Imposta la chiave TMDB come segreto del Worker (non va in `wrangler.toml` né nel repo):
+2. Imposta il token TMDB come segreto del Worker (non va in `wrangler.toml` né nel repo):
 
    ```bash
-   npx wrangler secret put TMDB_API_KEY
+   npx wrangler secret put TMDB_READ_TOKEN
    ```
 
 3. Pubblica:

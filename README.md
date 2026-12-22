@@ -32,11 +32,12 @@ Questi sono i punti che nella formulazione originale dell'idea erano sottospecif
 
 | Punto | Decisione | Motivazione |
 |---|---|---|
-| **Soglia di match** | Configurabile dall'host: *maggioranza assoluta* (default, >50% arrotondato per eccesso) o *unanimità*. Calcolata solo sui partecipanti che hanno effettivamente swipato quel titolo, non su tutti gli iscritti alla stanza. | Con 2 persone "più della metà" = 1, che è troppo permissivo; serve arrotondamento esplicito e un denominatore chiaro. |
+| **Soglia di match** | Configurabile dall'host: *maggioranza assoluta* (default: `sì > membri / 2`) o *unanimità* (i sì di tutti i membri). Il denominatore sono tutti i membri della stanza, anche chi non ha ancora votato il titolo: in 4 bastano 3 sì, 2 no. Finché l'host è solo in sala è l'unico membro, quindi il suo sì basta. | Contando solo chi ha già votato, il primo sì farebbe subito match. Contando i membri il film vince appena la maggioranza è certa, senza aspettare gli ultimi. |
 | **Deck condiviso** | Generato **una sola volta** alla creazione della stanza (query TMDB con i filtri dell'host), stesso ordine per tutti. Non rigenerato per chi entra in ritardo. | Senza un mazzo condiviso e ordinato, due persone potrebbero non vedere mai lo stesso film nello stesso momento, rendendo il match improbabile. |
-| **Partecipanti in ritardo** | Vedono il deck dal titolo corrente in avanti; i match già scattati restano validi. Il denominatore della soglia si ricalcola includendoli solo per gli swipe successivi al loro ingresso. | Evita di invalidare match già trovati quando qualcuno entra tardi. |
+| **Partecipanti in ritardo** | Vedono tutto il mazzo, tranne i film già in programma; i match già scattati restano validi. Il denominatore della soglia li include dal loro ingresso in poi. | Evita di invalidare match già trovati quando qualcuno entra tardi. |
+| **Chi si disconnette** | Resta membro della stanza: conta nella soglia e i suoi voti valgono. Rientrando dallo stesso browser è la stessa persona. Non c'è un'uscita definitiva: se qualcuno se ne va senza votare, all'unanimità serve una stanza nuova. | Un calo di rete o uno schermo spento non devono abbassare la soglia e far scattare un match con pochi sì. |
 | **Privacy degli swipe** | I "no" e i "sì" individuali sono privati; solo l'host (opzionale) o nessuno vede chi ha votato cosa. Visibile solo il match aggregato. | Pattern standard nei prodotti esistenti, riduce l'attrito sociale dello swipe. |
-| **Disponibilità streaming** | Filtro obbligatorio in fase di creazione stanza (via watch-provider di TMDB/JustWatch), non opzionale. | Senza, un match può risultare "introvabile" su qualsiasi piattaforma del gruppo — la lamentela più comune nei prodotti simili. |
+| **Disponibilità streaming** | Scelta in fase di creazione stanza (via watch-provider di TMDB/JustWatch, regione Italia): una o più piattaforme, e basta che il film sia su una di queste, oppure «Nessuna preferenza», cioè nessun filtro. | Senza filtro un match può risultare "introvabile" su qualsiasi piattaforma del gruppo — la lamentela più comune nei prodotti simili. |
 | **Film già visti insieme** | Esclusi automaticamente dal deck se già "matchati" in una sessione precedente dello stesso gruppo ricorrente (vedi §4, cronologia). | Specifico per un gruppo fisso settimanale: senza, si ripropongono gli stessi titoli. |
 
 ---
@@ -48,7 +49,7 @@ Questi sono i punti che nella formulazione originale dell'idea erano sottospecif
 - Filtri: genere, anno, servizio streaming
 - Swipe realtime su deck condiviso
 - Logica di match (maggioranza/unanimità) con notifica realtime
-- Scheda film: poster, sinossi, rating, cast principale, trailer
+- Scheda film: poster, sinossi, rating (cast principale e trailer ancora da fare)
 - Riepilogo match a fine sessione
 
 ### V1 — differenzianti (quello che rende il progetto "da portfolio")
@@ -56,7 +57,7 @@ Questi sono i punti che nella formulazione originale dell'idea erano sottospecif
 - **Esclusione automatica** dei film già visti insieme (da cronologia)
 - **Statistiche di gruppo**: generi più matchati, "gusti" per membro, chi è più selettivo
 - **Modalità mood** oltre ai filtri classici (es. "leggero", "intenso", "da piangere") mappata su combinazioni di generi/parole chiave TMDB
-- **Veto**: un partecipante può escludere definitivamente un titolo dal deck della sessione corrente
+- **Veto**: un no che non torna rimescolando. Toglie il titolo solo a chi lo mette: gli altri possono ancora votarlo
 
 ### Stretch goals
 - PWA installabile (icona su home screen, funziona offline per la UI statica)
@@ -75,7 +76,7 @@ Scelta effettiva:
 - **TMDB (The Movie Database)** — fonte primaria. Gratuita per uso non commerciale, rate limit generoso (~40-50 req/s), copre poster, sinossi, cast, generi, trailer, e — tramite l'integrazione con JustWatch — la disponibilità streaming per regione. Richiede solo attribuzione visibile in UI ("Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB").
 - **OMDb** — fonte secondaria, solo per mostrare esplicitamente il voto IMDb accanto a quello TMDB (dato che OMDb aggrega anche i rating IMDb). Tier gratuito limitato a 1.000 richieste/giorno: da usare con cache aggressiva sul backend, mai chiamata diretta dal client per ogni card.
 
-Entrambe le chiavi API vanno tenute lato server (il Worker), mai esposte al client. Qui il Worker chiama TMDB una volta sola per stanza; la chiave non torna mai nelle risposte né nel frontend.
+Entrambi i segreti vanno tenuti lato server (il Worker), mai esposti al client. Qui il Worker chiama TMDB una volta sola per stanza, con il token di lettura nell'header `Authorization`: non compare mai nell'indirizzo, nelle risposte né nel frontend.
 
 ---
 
@@ -86,7 +87,7 @@ Tutto gira su Cloudflare, nel piano gratuito (vedi sotto, costo zero):
 - **Worker con Static Assets** (`worker/index.ts`): serve `frontend/` così com'è (single-page application) e risponde a `/api/*`. Niente build: il frontend è JavaScript statico.
 - **`POST /api/rooms`**: valida i filtri (`worker/filtri.ts`), chiama TMDB `discover/movie` una sola volta (`worker/tmdb.ts`), crea una stanza e le consegna config e mazzo. Il limite di creazione è per IP, con il binding Rate Limiting.
 - **Durable Object `Room`** (`worker/room.ts`), una per stanza, con storage SQLite: config, mazzo, voti e match. I client sono collegati via WebSocket con la Hibernation API (`GET /api/rooms/:id/ws`), quindi la stanza dorme quando nessuno vota.
-- **Privacy**: un client riceve i propri voti e i conteggi aggregati per titolo (sì e votanti), mai i voti degli altri. Il match lo calcola solo la stanza, con la stessa regola del frontend (`frontend/shared/match.js`), senza copie.
+- **Privacy**: un client riceve i propri voti e quante persone hanno votato ogni titolo, mai i voti degli altri né quanti sì ci sono prima del match. Il match lo calcola solo la stanza, con la regola unica di `frontend/shared/match.js`.
 - **Identità**: un id casuale per browser, in `localStorage`, senza account.
 - **Cronologia**: resta in `localStorage`, per browser (non condivisa tra browser).
 
@@ -113,3 +114,4 @@ Utili da studiare per pattern UI/architetturali già validati:
 - Sviluppo locale e deploy su Cloudflare: vedi [SETUP.md](SETUP.md).
 - Attribuzione: questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB. La stessa nota è in fondo alla sala e al riepilogo.
 - Licenza: MIT, vedi [LICENSE](LICENSE).
+- Fuori dalla MIT: [GSAP](https://gsap.com/community/standard-license/) (licenza gratuita «no charge» di Webflow, si installa da npm e non è nel repo), il carattere [Jost](https://fonts.google.com/specimen/Jost) (SIL Open Font License, da Google Fonts), dati e locandine di TMDB.

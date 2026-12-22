@@ -114,7 +114,7 @@ button.marchio { min-height: 44px; }
   overflow: hidden;
 }
 .forma { position: absolute; inset: 0 0 auto 0; width: 100%; height: 60%; opacity: 0.3; }
-.poster { position: absolute; inset: 0 0 auto 0; width: 100%; height: 60%; object-fit: cover; }
+.poster { position: absolute; inset: 0 0 auto 0; width: 100%; height: 72%; object-fit: cover; object-position: top; pointer-events: none; }
 
 /* ============================================================
    Home
@@ -225,6 +225,14 @@ button.marchio { min-height: 44px; }
 .schermo, .sala .fila, .piede { position: relative; z-index: 2; }
 .barra-info-sala { display: none; }
 
+/* Un problema di connessione si deve vedere: finché dura non si può votare. */
+.avviso {
+  position: fixed; z-index: 30; left: 50%; top: max(66px, calc(env(safe-area-inset-top) + 52px)); transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 32px); padding: 10px 18px; border-radius: 14px;
+  background: var(--ambra); color: var(--inchiostro); font-size: 15px; font-weight: 500; text-align: center;
+}
+.avviso:empty { display: none; }
+
 .apri-programma {
   display: flex; align-items: center; gap: 8px;
   height: 40px; padding: 0 6px 0 14px; border-radius: 999px;
@@ -262,14 +270,32 @@ button.marchio { min-height: 44px; }
 .card[data-pos="sotto"] { pointer-events: none; z-index: 0; }
 /* La card sotto mostra il testo solo quando quella sopra si sposta: a riposo è coperta. */
 .schermo:not(.scopre) .card[data-pos="sotto"] :is(h2, p, span) { visibility: hidden; }
-.card-testo, .proiezione-testo { position: relative; }
+/* Il testo sta su un fondo suo: una trama o un titolo lunghi non finiscono sopra la locandina. */
+.card-testo, .proiezione-testo {
+  --bordo: clamp(14px, 4cqh, 22px);
+  position: relative; margin: 0 calc(-1 * var(--bordo)) calc(-1 * var(--bordo)); padding: 34px var(--bordo) var(--bordo);
+  background: linear-gradient(180deg, transparent, var(--avorio) 30px);
+}
+.card-testo { display: flex; flex-direction: column; align-items: flex-start; max-height: calc(100% + var(--bordo)); }
+.card.aperta .card-testo {
+  padding-top: var(--bordo); background: var(--avorio);
+  overflow-y: auto; scrollbar-width: thin; touch-action: pan-y; overscroll-behavior: contain;
+}
 .card-meta { font: 500 13px/1.3 var(--font); color: var(--inchiostro-tenue); }
 .titolo {
   margin: 4px 0 8px;
   font: 300 clamp(30px, 8.5cqh, 50px)/1.02 var(--font);
   letter-spacing: -0.015em;
 }
-.sinossi { font-size: 15px; line-height: 1.4; color: #2E3447; max-width: 34ch; }
+.card .titolo, .sinossi { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex-shrink: 0; }
+.card .titolo { -webkit-line-clamp: 2; line-height: 1.12; }
+.sinossi { font-size: 15px; line-height: 1.4; color: #2E3447; max-width: 34ch; -webkit-line-clamp: 3; }
+.card.aperta :is(.titolo, .sinossi) { display: block; }
+.card.aperta .leggi { position: sticky; bottom: calc(-1 * var(--bordo)); align-self: stretch; margin: 0; background: var(--avorio); text-align: left; }
+.leggi { margin: 2px 0 -10px; padding: 10px 0; border: 0; background: none; color: var(--inchiostro); font: 500 14px/1.2 var(--font); text-decoration: underline; text-underline-offset: 3px; }
+.leggi:focus-visible { outline-color: var(--inchiostro); }
+/* su telefoni molto bassi "Leggi tutto" deve restare dentro la card */
+@container (max-height: 300px) { .card:not(.aperta) .sinossi { -webkit-line-clamp: 1; } }
 .etichetta {
   position: absolute; top: 16px; padding: 8px 12px; border-radius: 999px;
   background: var(--avorio); color: var(--inchiostro);

@@ -1,11 +1,11 @@
 // Il modello dati di CineQuorum, condiviso tra frontend e Worker (README §6).
 // Solo tipi: questo file non finisce né nel browser né nel deploy.
 
-/** Come si decide un match: più della metà dei votanti, oppure tutti. */
+/** Come si decide un match: i sì di più della metà dei membri della stanza, oppure di tutti. */
 export type Modo = "maggioranza" | "unanimita";
 
-/** Il voto su un titolo. "rented" è sì, "passed" è no (il veto è un no). */
-export type Decisione = "rented" | "passed";
+/** Il voto su un titolo. "rented" è sì, "passed" è no, "vetoed" è un no che non torna rimescolando. */
+export type Decisione = "rented" | "passed" | "vetoed";
 
 /** I filtri scelti dall'host quando crea la stanza. */
 export interface FiltriStanza {
@@ -30,7 +30,7 @@ export interface FilmTmdb {
 }
 
 /** Stato di un film per il client: quello che ha deciso chi guarda. */
-export type StatoFilm = "pending" | "passed" | "rented" | "vetoed";
+export type StatoFilm = "pending" | Decisione;
 
 /** Un film del mazzo nel client. */
 export interface FilmMazzo extends FilmTmdb {
@@ -40,23 +40,23 @@ export interface FilmMazzo extends FilmTmdb {
   voteCount?: number;
 }
 
-/** Conteggi aggregati di un titolo: quanti sì e quanti hanno votato. Nessun voto individuale. */
+/** Conteggio di un titolo: solo quanti hanno votato. I sì si scoprono con il match. */
 export interface Conteggio {
-  si: number;
   votanti: number;
 }
 
-/** Un match: il titolo ha raggiunto la soglia. */
+/** Un match: il titolo ha raggiunto la soglia, con `si` voti a favore su `membri` persone nella stanza. */
 export interface Match {
   movieId: number;
   si: number;
-  votanti: number;
+  membri: number;
 }
 
 /** Messaggi dal client alla stanza (WebSocket). */
 export type MessaggioClient =
   | { tipo: "join"; uid: string; nome: string }
-  | { tipo: "swipe"; movieId: number; decisione: Decisione };
+  | { tipo: "swipe"; movieId: number; decisione: Decisione }
+  | { tipo: "annulla"; movieId: number };
 
 /** Messaggi dalla stanza al client (WebSocket). */
 export type MessaggioServer =
@@ -72,5 +72,5 @@ export type MessaggioServer =
       tuoi: Record<string, Decisione>;
     }
   | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio> }
-  | { tipo: "match"; movieId: number; si: number; votanti: number }
+  | { tipo: "match"; movieId: number; si: number; membri: number }
   | { tipo: "errore"; motivo: string };
