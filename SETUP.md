@@ -38,7 +38,11 @@ npm ci
 ```bash
 npm run typecheck   # tipi del frontend (JSDoc) e del Worker
 npm test            # regola del match (node:test) e test del Worker (vitest, runtime Workers)
+npm run test:e2e    # partita a due in due browser isolati (Playwright, Google Chrome di sistema)
+npm run smoke       # controllo breve; con BASE_URL=https://… prova un sito già pubblicato
 ```
+
+I test nel browser avviano da soli `wrangler dev` e un TMDB simulato: non serve il token.
 
 I test del Worker non chiamano TMDB: la fetch è simulata. Il limite di creazione (5 al minuto per IP) è attivo anche nei test.
 
