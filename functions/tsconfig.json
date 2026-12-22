@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2022",
+    "lib": ["es2022"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "allowJs": true,
+    "checkJs": false,
+    "rootDir": "..",
+    "outDir": "lib",
+    "types": ["node"]
+  },
+  "include": ["src", "../frontend/shared/match.js", "../tipi/modello.d.ts"]
+}

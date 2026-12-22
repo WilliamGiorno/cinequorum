@@ -2,16 +2,18 @@
 //
 // NON TESTATO dal vivo: scritto senza un progetto Firebase reale collegato
 // (nessuna credenziale disponibile in questo ambiente). La logica è completa
-// e coerente con le regole in ../firestore.rules e col modello dati in
+// e coerente con le regole in ../../firestore.rules e col modello dati in
 // README.md §6, ma va verificata con `firebase emulators:start` prima del
-// primo deploy reale. Vedi ../SETUP.md per i passaggi mancanti (login,
+// primo deploy reale. Vedi ../../SETUP.md per i passaggi mancanti (login,
 // collegamento progetto, chiave TMDB).
 
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentWritten } = require("firebase-functions/v2/firestore");
-const { defineSecret } = require("firebase-functions/params");
-const { initializeApp } = require("firebase-admin/app");
-const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { defineSecret } from "firebase-functions/params";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { isMatch } from "../../frontend/shared/match.js";
+import type { FilmTmdb, FiltriStanza, Match, Mazzo, Modo, Stanza, Voto } from "../../tipi/modello";
 
 initializeApp();
 const db = getFirestore();
@@ -19,13 +21,15 @@ const db = getFirestore();
 const TMDB_API_KEY = defineSecret("TMDB_API_KEY");
 
 // Mappa i tag genere usati in frontend/app.js (GENRES) agli id genere TMDB reali.
-const GENRE_TO_TMDB_ID = {
+const GENRE_TO_TMDB_ID: Record<string, number> = {
   azione: 28,
   commedia: 35,
   scifi: 878,
   drammatico: 18,
   animazione: 16,
 };
+
+const MODI: readonly Modo[] = ["maggioranza", "unanimita"];
 
 // ---------------------------------------------------------------
 // createRoom — issue #2 (metà backend) + #4 (integrazione TMDB)
@@ -35,14 +39,14 @@ const GENRE_TO_TMDB_ID = {
 // (frontend/index.html #create-room-form), interroga TMDB una sola volta,
 // salva il mazzo condiviso e la config della stanza, e mette in cache i
 // dettagli dei film così il client non deve richiamare TMDB per ogni card.
-exports.createRoom = onCall({ secrets: [TMDB_API_KEY] }, async (request) => {
+export const createRoom = onCall<Partial<FiltriStanza> | undefined>({ secrets: [TMDB_API_KEY] }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Serve l'auth anonima per creare una stanza.");
   }
 
   const { genres = [], yearFrom = 1970, yearTo = new Date().getFullYear(), providers = [], mode = "maggioranza" } = request.data ?? {};
 
-  if (!["maggioranza", "unanimita"].includes(mode)) {
+  if (!MODI.includes(mode)) {
     throw new HttpsError("invalid-argument", "mode dev'essere 'maggioranza' o 'unanimita'.");
   }
 
@@ -54,17 +58,19 @@ exports.createRoom = onCall({ secrets: [TMDB_API_KEY] }, async (request) => {
   const roomRef = db.collection("rooms").doc();
   const batch = db.batch();
 
-  batch.set(roomRef, {
+  const stanza: Stanza = {
     hostUid: request.auth.uid,
     filters: { genres, yearFrom, yearTo, providers, mode },
     mode,
     createdAt: FieldValue.serverTimestamp(),
-  });
+  };
+  batch.set(roomRef, stanza);
 
-  batch.set(roomRef.collection("deck").doc("deck"), {
+  const mazzo: Mazzo = {
     movieIds: movies.map((m) => m.id),
     createdAt: FieldValue.serverTimestamp(),
-  });
+  };
+  batch.set(roomRef.collection("deck").doc("deck"), mazzo);
 
   // cache dei dettagli film: il client legge da qui, mai da TMDB direttamente
   movies.forEach((m) => {
@@ -75,7 +81,20 @@ exports.createRoom = onCall({ secrets: [TMDB_API_KEY] }, async (request) => {
   return { roomId: roomRef.id, deckSize: movies.length };
 });
 
-async function discoverMovies({ genres, yearFrom, yearTo, apiKey }) {
+/** La parte della risposta di TMDB `discover/movie` che usiamo. */
+interface TmdbDiscover {
+  results?: Array<{
+    id: number;
+    title: string;
+    overview: string;
+    poster_path: string | null;
+    release_date?: string;
+    genre_ids: number[];
+    vote_average: number;
+  }>;
+}
+
+async function discoverMovies({ genres, yearFrom, yearTo, apiKey }: { genres: string[]; yearFrom: number; yearTo: number; apiKey: string }): Promise<FilmTmdb[]> {
   const genreIds = genres.map((g) => GENRE_TO_TMDB_ID[g]).filter(Boolean);
   const params = new URLSearchParams({
     api_key: apiKey,
@@ -91,7 +110,7 @@ async function discoverMovies({ genres, yearFrom, yearTo, apiKey }) {
   if (!res.ok) {
     throw new HttpsError("unavailable", `TMDB ha risposto ${res.status}`);
   }
-  const body = await res.json();
+  const body = (await res.json()) as TmdbDiscover;
 
   return (body.results ?? []).slice(0, 20).map((m) => ({
     id: m.id,
@@ -108,20 +127,23 @@ async function discoverMovies({ genres, yearFrom, yearTo, apiKey }) {
 // calcolaMatch — issue #7 (logica di match lato server)
 // ---------------------------------------------------------------
 //
-// Si attiva a ogni scrittura di uno swipe. Il match si calcola SOLO sui
-// partecipanti che hanno effettivamente swipato quel titolo (README §3),
-// mai sul totale iscritti alla stanza — quindi il denominatore è
-// "quante persone hanno già detto sì o no a questo film", non "In sala".
-exports.calcolaMatch = onDocumentWritten("rooms/{roomId}/swipes/{swipeId}", async (event) => {
+// Si attiva a ogni scrittura di uno swipe. La regola (maggioranza o unanimità)
+// è quella di frontend/shared/match.js, la stessa che usa il client.
+//
+// ATTENZIONE, issue #7 (commento del 30 ottobre 2026): qui i "votanti" sono le persone che hanno già detto
+// sì o no a questo film (README §3), non le persone in sala. Con questo
+// denominatore il primo sì fa scattare il match. Va deciso chi conta come
+// votante prima del primo deploy reale.
+export const calcolaMatch = onDocumentWritten("rooms/{roomId}/swipes/{swipeId}", async (event) => {
   const { roomId } = event.params;
-  const after = event.data?.after?.data();
+  const after = event.data?.after?.data() as Voto | undefined;
   if (!after) return; // swipe cancellato: non gestiamo la revoca del match, vedi nota sotto
 
   const { movieId } = after;
 
   const roomSnap = await db.collection("rooms").doc(roomId).get();
   if (!roomSnap.exists) return;
-  const { mode } = roomSnap.data();
+  const { mode } = roomSnap.data() as Stanza;
 
   const matchRef = db.collection("rooms").doc(roomId).collection("matches").doc(String(movieId));
   const alreadyMatched = (await matchRef.get()).exists;
@@ -135,17 +157,16 @@ exports.calcolaMatch = onDocumentWritten("rooms/{roomId}/swipes/{swipeId}", asyn
     .get();
 
   const total = swipesForTitle.size;
-  const yes = swipesForTitle.docs.filter((d) => d.data().decision === "rented").length;
+  const yes = swipesForTitle.docs.filter((d) => (d.data() as Voto).decision === "rented").length;
 
-  const isMatch = mode === "unanimita" ? total > 0 && yes === total : yes > Math.floor(total / 2);
-
-  if (isMatch) {
-    await matchRef.set({
+  if (isMatch({ modo: mode, si: yes, votanti: total })) {
+    const match: Match = {
       movieId,
       voteCount: yes,
       totalSwiped: total,
       matchedAt: FieldValue.serverTimestamp(),
-    });
+    };
+    await matchRef.set(match);
   }
 
   // Nota: se uno swipe viene cambiato (rewind, stretch goal README §4) da "sì" a "no"

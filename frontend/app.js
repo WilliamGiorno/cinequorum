@@ -1,6 +1,14 @@
+// @ts-check
 // CineQuorum — prototipo di design, stato interamente client-side (nessun backend collegato).
 // Le animazioni usano GSAP (caricato da index.html). I voti degli altri sono simulati.
 
+/** @typedef {import("../tipi/modello").FilmCatalogo} FilmCatalogo */
+/** @typedef {import("../tipi/modello").FilmMazzo} FilmMazzo */
+/** @typedef {import("../tipi/modello").FiltriStanza} FiltriStanza */
+/** @typedef {import("../tipi/modello").Modo} Modo */
+/** @typedef {import("../tipi/modello").StatoFilm} StatoFilm */
+
+/** @type {FilmCatalogo[]} */
 const MOVIES = [
   { key: "kill-bill-1", title: "Kill Bill Vol. 1", genre: "Azione", tag: "azione", year: 2003, runtime: "111 min",
     synopsis: "Un'assassina esce dal coma con un'unica idea in testa: la lista di chi l'ha tradita." },
@@ -25,6 +33,7 @@ const MOVIES = [
 ];
 
 const GENRES = ["azione", "commedia", "scifi", "drammatico", "animazione"];
+/** @type {Record<string, string>} */
 const GENRE_LABELS = { azione: "Azione", commedia: "Commedia", scifi: "Fantascienza", drammatico: "Drammatico", animazione: "Animazione" };
 const PROVIDERS = ["Netflix", "Prime Video", "Disney+", "NOW"];
 const MOODS = [
@@ -40,16 +49,19 @@ const ALTRI_IN_SALA = ["Giulia", "Marco", "Sara"];
 // i titoli senza un aspetto proprio usano quello del genere.
 // ---------------------------------------------------------------
 
+/** @type {Record<string, [string, string]>} */
 const FOTO = {
   "alien": ["#1F6F64", "#9AD1BF"], "grande-lebowski": ["#D9952B", "#F3D08A"], "whiplash": ["#C63B2E", "#F0A58E"],
   "amelie": ["#4E8E3A", "#CFE0A0"], "mad-max-fury-road": ["#D4631F", "#F5C07A"], "coco": ["#E2605F", "#F8C8A0"],
   "parasite": ["#3F6274", "#B5CBD3"], "scott-pilgrim": ["#D9486E", "#F5B8C4"], "arrival": ["#6F8088", "#CED6D6"],
   "kill-bill-1": ["#E5B81F", "#F6E08C"],
 };
+/** @type {Record<string, [string, string]>} */
 const FOTO_GENERE = {
   azione: ["#D4631F", "#F5C07A"], commedia: ["#D9952B", "#F3D08A"], scifi: ["#1F6F64", "#9AD1BF"],
   drammatico: ["#3F6274", "#B5CBD3"], animazione: ["#E2605F", "#F8C8A0"],
 };
+/** @type {Record<string, string>} */
 const FORME = {
   "alien": `<circle cx="196" cy="132" r="92"/><rect x="40" y="250" width="220" height="6"/>`,
   "grande-lebowski": `<rect x="0" y="70" width="300" height="34"/><rect x="0" y="124" width="210" height="34"/><rect x="0" y="178" width="120" height="34"/>`,
@@ -62,13 +74,17 @@ const FORME = {
   "arrival": `<circle cx="150" cy="160" r="96" fill="none" stroke="currentColor" stroke-width="22" stroke-dasharray="470 133" transform="rotate(-70 150 160)"/>`,
   "kill-bill-1": `<polygon points="0,250 300,90 300,140 0,300"/>`,
 };
+/** @type {Record<string, string>} */
 const FORME_GENERE = { azione: "kill-bill-1", commedia: "grande-lebowski", scifi: "alien", drammatico: "whiplash", animazione: "coco" };
 
+/** @param {FilmCatalogo} m */
 function fotoDi(m) { return FOTO[m.key] || FOTO_GENERE[m.tag] || FOTO_GENERE.drammatico; }
+/** @param {FilmCatalogo} m */
 function formaDi(m) {
   const disegno = FORME[m.key] || FORME[FORME_GENERE[m.tag]] || FORME.alien;
   return `<svg class="forma" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" fill="currentColor" color="#F3EEE4" aria-hidden="true">${disegno}</svg>`;
 }
+/** @param {FilmCatalogo} m */
 function stileFoto(m) { const [a, b] = fotoDi(m); return `--a:${a};--b:${b}`; }
 
 // ---------------------------------------------------------------
@@ -80,29 +96,53 @@ function simulaAltriSi() {
   const r = Math.random();
   return r < 0.3 ? 0 : r < 0.6 ? 1 : r < 0.9 ? 2 : 3;
 }
+/**
+ * @param {FilmCatalogo[]} film
+ * @returns {FilmMazzo[]}
+ */
 function creaMazzo(film) {
-  return film.map((m, i) => ({ ...m, id: i, status: "pending", othersYes: simulaAltriSi() })); // pending | passed | rented | vetoed
+  return film.map((m, i) => ({ ...m, id: i, status: /** @type {StatoFilm} */ ("pending"), othersYes: simulaAltriSi() }));
 }
 
+/** @type {{ deck: FilmMazzo[], matches: FilmMazzo[], threshold: number, people: number, participantName: string, filters: FiltriStanza, sessionId: string | null }} */
 const state = {
   deck: creaMazzo(MOVIES),
   matches: [],
-  threshold: 3,
+  threshold: CQMatch.sogliaSi("maggioranza", 4),
   people: 4,
   participantName: "Host",
   filters: { genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode: "maggioranza" },
   sessionId: null,
 };
 
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+/**
+ * Un elemento che deve esistere: i selettori vengono da index.html o da markup generato qui.
+ * @param {string} sel
+ * @param {ParentNode} [root]
+ * @returns {HTMLElement}
+ */
+const $ = (sel, root = document) => /** @type {HTMLElement} */ (root.querySelector(sel));
+/**
+ * @param {string} sel
+ * @param {ParentNode} [root]
+ * @returns {HTMLElement[]}
+ */
+const $$ = (sel, root = document) => /** @type {HTMLElement[]} */ (Array.from(root.querySelectorAll(sel)));
+/** Un campo o una select: ha `.value`. @param {string} sel */
+const $campo = (sel) => /** @type {HTMLInputElement | HTMLSelectElement} */ ($(sel));
+/** @param {string} sel */
+const $pulsante = (sel) => /** @type {HTMLButtonElement} */ ($(sel));
+/** Il campo spuntato di un gruppo, se c'è. @param {string} sel */
+const $spuntato = (sel) => /** @type {HTMLInputElement | null} */ (document.querySelector(sel));
 const ridotto = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** @param {number} v @param {number} a @param {number} b */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // ---------------------------------------------------------------
 // Navigazione tra schermate
 // ---------------------------------------------------------------
 
+/** @param {string} id */
 function showScreen(id) {
   const eraInSala = $("#view-room").classList.contains("is-active");
   if (eraInSala && id !== "view-room") lasciaSala();
@@ -133,6 +173,7 @@ $("#btn-back-to-room").addEventListener("click", () => showScreen("view-room"));
 
 function buildHomeScreen() {
   const esempio = MOVIES.find((m) => m.key === "grande-lebowski");
+  if (!esempio) return;
   const el = $("#home-schermo");
   el.setAttribute("style", stileFoto(esempio));
   el.innerHTML = `${formaDi(esempio)}<p>Stasera si guarda</p><strong>${esempio.title}</strong>`;
@@ -142,8 +183,8 @@ function buildHomeScreen() {
 // Join: chi arriva da un invito lascia solo il nome, nessun account
 // ---------------------------------------------------------------
 
-const joinNameInput = $("#join-name");
-const joinSubmitBtn = $("#btn-join-submit");
+const joinNameInput = $campo("#join-name");
+const joinSubmitBtn = $pulsante("#btn-join-submit");
 
 joinNameInput.addEventListener("input", () => {
   const name = joinNameInput.value.trim();
@@ -163,6 +204,13 @@ $("#join-form").addEventListener("submit", (e) => {
 // Creazione stanza: i filtri dell'host generano il mazzo
 // ---------------------------------------------------------------
 
+/**
+ * @param {HTMLElement} container
+ * @param {string} value
+ * @param {string} label
+ * @param {string} name
+ * @param {"checkbox" | "radio"} [type]
+ */
 function buildChip(container, value, label, name, type = "checkbox") {
   const chipLabel = document.createElement("label");
   chipLabel.className = "chip";
@@ -170,16 +218,22 @@ function buildChip(container, value, label, name, type = "checkbox") {
   container.appendChild(chipLabel);
 }
 
-let filterMode = "genre"; // "genre" | "mood" — quale gruppo guida la selezione dei generi
+/** @type {"genre" | "mood"} quale gruppo guida la selezione dei generi */
+let filterMode = "genre";
 
 function getEffectiveGenres() {
   if (filterMode === "mood") {
-    const picked = $('input[name="mood"]:checked');
-    return picked ? MOODS.find((m) => m.value === picked.value).genres : [];
+    const picked = $spuntato('input[name="mood"]:checked');
+    return (picked && MOODS.find((m) => m.value === picked.value)?.genres) || [];
   }
-  return $$('input[name="genre"]:checked').map((el) => el.value);
+  return $$('input[name="genre"]:checked').map((el) => /** @type {HTMLInputElement} */ (el).value);
 }
 
+/**
+ * @param {string[]} genres
+ * @param {number} yearFrom
+ * @param {number} yearTo
+ */
 function filterCatalog(genres, yearFrom, yearTo) {
   const excluded = alreadyMatchedKeys();
   return MOVIES.filter((m) => (genres.length === 0 || genres.includes(m.tag)) && m.year >= yearFrom && m.year <= yearTo && !excluded.has(m.key));
@@ -187,8 +241,8 @@ function filterCatalog(genres, yearFrom, yearTo) {
 
 function matchingCount() {
   const genres = getEffectiveGenres();
-  const yearFrom = Number($("#year-from").value);
-  const yearTo = Number($("#year-to").value);
+  const yearFrom = Number($campo("#year-from").value);
+  const yearTo = Number($campo("#year-to").value);
   return filterCatalog(genres, yearFrom, yearTo).length;
 }
 
@@ -196,7 +250,7 @@ function updateCreateRoomCount() {
   const count = matchingCount();
   const excludedCount = alreadyMatchedKeys().size;
   const note = $("#create-room-count");
-  const submitBtn = $('#create-room-form button[type="submit"]');
+  const submitBtn = $pulsante('#create-room-form button[type="submit"]');
   const excludedNote = excludedCount > 0 ? ` (${excludedCount} già vist${excludedCount === 1 ? "o" : "i"} insieme, esclus${excludedCount === 1 ? "o" : "i"})` : "";
   note.textContent = count === 0 ? "Nessun titolo corrisponde a questi filtri: allargate la ricerca." : `${count} titol${count === 1 ? "o" : "i"} nel mazzo con questi filtri${excludedNote}.`;
   note.classList.toggle("is-warning", count === 0);
@@ -214,6 +268,7 @@ function initCreateRoomForm() {
   $("#btn-mode-genre").addEventListener("click", () => setFilterMode("genre"));
   $("#btn-mode-mood").addEventListener("click", () => setFilterMode("mood"));
 
+  /** @param {"genre" | "mood"} mode */
   function setFilterMode(mode) {
     filterMode = mode;
     genreChips.hidden = mode !== "genre";
@@ -227,11 +282,11 @@ function initCreateRoomForm() {
 
   const years = [];
   for (let y = 1970; y <= 2025; y += 5) years.push(y);
-  const fromSelect = $("#year-from");
-  const toSelect = $("#year-to");
-  years.forEach((y) => fromSelect.appendChild(new Option(y, y)));
-  years.forEach((y) => toSelect.appendChild(new Option(y, y, false, y === 2025)));
-  fromSelect.value = 1970;
+  const fromSelect = $campo("#year-from");
+  const toSelect = $campo("#year-to");
+  years.forEach((y) => fromSelect.appendChild(new Option(String(y), String(y))));
+  years.forEach((y) => toSelect.appendChild(new Option(String(y), String(y), false, y === 2025)));
+  fromSelect.value = "1970";
 
   $("#create-room-form").addEventListener("input", updateCreateRoomCount);
   updateCreateRoomCount();
@@ -241,14 +296,14 @@ function initCreateRoomForm() {
     if (matchingCount() === 0) return;
 
     const genres = getEffectiveGenres();
-    const providers = $$('input[name="provider"]:checked').map((el) => el.value);
+    const providers = $$('input[name="provider"]:checked').map((el) => /** @type {HTMLInputElement} */ (el).value);
     const yearFrom = Number(fromSelect.value);
     const yearTo = Number(toSelect.value);
-    const mode = $('input[name="match-mode"]:checked').value;
-    const moodPicked = filterMode === "mood" ? $('input[name="mood"]:checked')?.value ?? null : null;
+    const mode = /** @type {Modo} */ ($campo('input[name="match-mode"]:checked').value);
+    const moodPicked = filterMode === "mood" ? $spuntato('input[name="mood"]:checked')?.value ?? null : null;
 
     state.filters = { genres, providers, yearFrom, yearTo, mode, mood: moodPicked };
-    state.threshold = mode === "unanimita" ? state.people : Math.ceil((state.people + 1) / 2);
+    state.threshold = CQMatch.sogliaSi(mode, state.people);
     state.matches = [];
     state.sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     state.deck = creaMazzo(filterCatalog(genres, yearFrom, yearTo));
@@ -268,39 +323,48 @@ function initCreateRoomForm() {
 // la card mentre torna al centro, riparte da dov'è.
 // ---------------------------------------------------------------
 
+/**
+ * @param {HTMLElement} card
+ * @param {{ rotazione?: number, soglia?: number, velocita?: number, pesoY?: number, alTrascinamento?: (p: number, x: number) => void, alDecidere?: (si: boolean) => void }} opzioni
+ */
 function creaSwipe(card, opzioni) {
   const o = Object.assign({
     rotazione: 7,           // gradi a fine corsa: è uno schermo, ruota poco
     soglia: 0.3,            // frazione della larghezza per decidere
     velocita: 650,          // px/s per decidere con un colpo secco
     pesoY: 0.2,             // quanto segue il dito in verticale
-    alTrascinamento: () => {},
-    alDecidere: () => {},
+    alTrascinamento: (/** @type {number} */ _p, /** @type {number} */ _x) => {},
+    alDecidere: (/** @type {boolean} */ _si) => {},
   }, opzioni);
 
   let attivo = true;
   let premuto = false;
   let inizio = { x: 0, y: 0 };
+  /** @type {{ t: number, x: number, y: number }[]} */
   let campioni = [];
   const larghezza = () => card.offsetWidth || 300;
+  /** La posizione corrente della card, in pixel. @param {"x" | "y"} asse */
+  const dove = (asse) => Number(gsap.getProperty(card, asse));
 
   function avanzamento() {
-    const x = gsap.getProperty(card, "x");
+    const x = dove("x");
     o.alTrascinamento(clamp(x / (larghezza() * o.soglia), -1, 1), x);
   }
 
+  /** @param {PointerEvent} e */
   function giu(e) {
     if (!attivo || (e.pointerType === "mouse" && e.button !== 0)) return;
     premuto = true;
     gsap.killTweensOf(card);
-    const x0 = gsap.getProperty(card, "x");
-    const y0 = gsap.getProperty(card, "y");
+    const x0 = dove("x");
+    const y0 = dove("y");
     inizio = { x: e.clientX - x0, y: e.clientY - y0 / o.pesoY };
     campioni = [{ t: performance.now(), x: x0, y: y0 }];
     card.setPointerCapture(e.pointerId);
     card.classList.add("in-presa");
   }
 
+  /** @param {PointerEvent} e */
   function muovi(e) {
     if (!premuto) return;
     const x = e.clientX - inizio.x;
@@ -312,12 +376,13 @@ function creaSwipe(card, opzioni) {
     while (campioni.length > 2 && t - campioni[0].t > 90) campioni.shift();
   }
 
+  /** @param {PointerEvent} e */
   function su(e) {
     if (!premuto) return;
     premuto = false;
     card.classList.remove("in-presa");
     if (card.hasPointerCapture && card.hasPointerCapture(e.pointerId)) card.releasePointerCapture(e.pointerId);
-    const x = gsap.getProperty(card, "x");
+    const x = dove("x");
     const primo = campioni[0];
     const ultimo = campioni[campioni.length - 1];
     const dt = Math.max(16, ultimo.t - primo.t) / 1000;
@@ -338,12 +403,17 @@ function creaSwipe(card, opzioni) {
     });
   }
 
+  /**
+   * @param {number} dir
+   * @param {number} [vx]
+   * @param {number} [vy]
+   */
   function vola(dir, vx = dir * 1500, vy = 0) {
     if (!attivo) return;
     attivo = false;
     gsap.killTweensOf(card);
-    const x = gsap.getProperty(card, "x");
-    const y = gsap.getProperty(card, "y");
+    const x = dove("x");
+    const y = dove("y");
     o.alDecidere(dir > 0);
     if (ridotto()) {
       gsap.to(card, { opacity: 0, duration: 0.18, ease: "power1.out", onComplete: () => card.remove() });
@@ -371,6 +441,7 @@ function creaSwipe(card, opzioni) {
 
   return {
     // voto da pulsante o tastiera: nessun rimbalzo, nessuna forza applicata dal dito
+    /** @param {boolean} si */
     decidi(si) { vola(si ? 1 : -1); },
     disattiva() { attivo = false; },
     get attivo() { return attivo; },
@@ -382,6 +453,7 @@ function creaSwipe(card, opzioni) {
 // ---------------------------------------------------------------
 
 const schermo = $("#schermo");
+/** @type {{ swipe: ReturnType<typeof creaSwipe> | null, corrente: FilmMazzo | null, ultimo: { film: FilmMazzo, match: boolean, dir: number } | null, matchAperto: boolean, fineInSospeso: boolean, sequenza: gsap.core.Timeline | null, timerVoti: number[], timerFine: number | undefined, timerMatch: number | undefined }} */
 const sala = {
   swipe: null,
   corrente: null,        // il film sullo schermo
@@ -390,19 +462,23 @@ const sala = {
   fineInSospeso: false,  // il mazzo è finito proprio su un match: la fine aspetta che riaccendi le luci
   sequenza: null,        // la sequenza luci in corso (spegnimento o riaccensione)
   timerVoti: [],
-  timerFine: null,
-  timerMatch: null,
+  timerFine: undefined,
+  timerMatch: undefined,
 };
 
 const pendenti = () => state.deck.filter((m) => m.status === "pending");
-const cardSotto = () => schermo.querySelector('.card[data-pos="sotto"]');
-const cardSopra = () => schermo.querySelector('.card[data-pos="sopra"]');
+const cardSotto = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sotto"]'));
+const cardSopra = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sopra"]'));
 
+/**
+ * @param {FilmMazzo} film
+ * @param {"sopra" | "sotto"} pos
+ */
 function creaCard(film, pos) {
   const el = document.createElement("article");
   el.className = "card riquadro";
   el.dataset.pos = pos;
-  el.dataset.id = film.id;
+  el.dataset.id = String(film.id);
   el.setAttribute("style", stileFoto(film));
   el.setAttribute("aria-label", `${film.title}, ${film.year}`);
   el.innerHTML = `
@@ -418,19 +494,20 @@ function creaCard(film, pos) {
   return el;
 }
 
+/** @param {HTMLElement} card */
 function attiva(card) {
   card.dataset.pos = "sopra";
   card.removeAttribute("aria-hidden");
   card.inert = false;
-  sala.corrente = state.deck.find((m) => m.id === Number(card.dataset.id));
-  const si = card.querySelector(".etichetta-si");
-  const no = card.querySelector(".etichetta-no");
+  sala.corrente = state.deck.find((m) => m.id === Number(card.dataset.id)) ?? null;
+  const si = $(".etichetta-si", card);
+  const no = $(".etichetta-no", card);
   sala.swipe = creaSwipe(card, {
     alTrascinamento(p, x) {
       // tutto deriva dallo stesso valore: etichette e card successiva che affiora
       schermo.classList.toggle("scopre", Math.abs(x) > 0.5);
-      si.style.opacity = Math.max(0, p);
-      no.style.opacity = Math.max(0, -p);
+      si.style.opacity = String(Math.max(0, p));
+      no.style.opacity = String(Math.max(0, -p));
       const s = cardSotto();
       if (s) {
         gsap.set(s, { scale: 0.94 + 0.04 * Math.abs(p) });
@@ -474,6 +551,7 @@ function monta() {
 }
 
 // Un'entrata sola: la card sale al suo posto. Niente opacità da zero, il contenuto c'è subito.
+/** @param {HTMLElement | null} el */
 function entra(el) {
   if (el && !ridotto()) gsap.from(el, { y: 18, scale: 0.96, duration: 0.8, ease: "expo.out" });
 }
@@ -498,6 +576,7 @@ function lasciaSala() {
 }
 
 // Un voto (sì, no) o un veto sul film che è sullo schermo.
+/** @param {StatoFilm} status */
 function registra(status) {
   const film = sala.corrente;
   if (!film) return;
@@ -506,7 +585,8 @@ function registra(status) {
   film.status = status;
 
   const totale = film.othersYes + (status === "rented" ? 1 : 0);
-  const scatta = status !== "vetoed" && totale >= state.threshold && !state.matches.some((x) => x.id === film.id);
+  const basta = CQMatch.isMatch({ modo: state.filters.mode, si: totale, votanti: state.people });
+  const scatta = status !== "vetoed" && basta && !state.matches.some((x) => x.id === film.id);
   sala.ultimo = { film, match: scatta, dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
   if (scatta) registerMatch(film, totale);
   if (status !== "vetoed") $(".poltrona.tu", $("#fila"))?.classList.add("votato");
@@ -531,18 +611,20 @@ function registra(status) {
 
 const occupato = () => sala.matchAperto || document.body.classList.contains("programma-aperto");
 
+/** @param {boolean} si */
 function vota(si) {
   if (!occupato() && sala.swipe && sala.swipe.attivo) sala.swipe.decidi(si);
 }
 
 // Il veto toglie il film dal mazzo per tutti, per questa serata: la card scende ed esce.
 function vetoCurrent() {
-  if (occupato() || !sala.swipe || !sala.swipe.attivo) return;
   const card = cardSopra();
+  const film = sala.corrente;
+  if (occupato() || !sala.swipe || !sala.swipe.attivo || !card || !film) return;
   sala.swipe.disattiva();
   gsap.killTweensOf(card);
   gsap.to(card, { y: 40, scale: 0.92, opacity: 0, duration: ridotto() ? 0.15 : 0.3, ease: "power2.out", onComplete: () => card.remove() });
-  $("#annuncio").textContent = `${sala.corrente.title} è vietato per stasera.`;
+  $("#annuncio").textContent = `${film.title} è vietato per stasera.`;
   registra("vetoed");
 }
 
@@ -562,6 +644,10 @@ function riavvolgi() {
   $("#annuncio").textContent = `Voto annullato: ${film.title} torna sullo schermo.`;
 }
 
+/**
+ * @param {FilmMazzo} movie
+ * @param {number} totale
+ */
 function registerMatch(movie, totale) {
   movie.voteCount = totale;
   state.matches.unshift(movie);
@@ -596,7 +682,7 @@ function descriviFila() {
 
 function renderMatches() {
   const list = $("#match-list");
-  $("#n-match").textContent = state.matches.length;
+  $("#n-match").textContent = String(state.matches.length);
   if (state.matches.length === 0) {
     list.innerHTML = `<li class="elenco-vuoto">Ancora niente. Quando un film raggiunge la soglia, lo trovi&nbsp;qui.</li>`;
     return;
@@ -607,11 +693,11 @@ function renderMatches() {
 }
 
 function updateStats() {
-  $("#stat-remaining").textContent = pendenti().length;
+  $("#stat-remaining").textContent = String(pendenti().length);
   $$("#cortesia i").forEach((d, i) => d.classList.toggle("spenta", state.deck[i].status !== "pending"));
-  $("#btn-rewind").disabled = !sala.ultimo || sala.ultimo.match;
+  $pulsante("#btn-rewind").disabled = !sala.ultimo || sala.ultimo.match;
   const finito = pendenti().length === 0;
-  $("#btn-rent").disabled = $("#btn-pass").disabled = $("#btn-veto").disabled = finito;
+  $pulsante("#btn-rent").disabled = $pulsante("#btn-pass").disabled = $pulsante("#btn-veto").disabled = finito;
 }
 
 function mostraFine() {
@@ -664,6 +750,11 @@ function openNewDeck() {
 // scelto. "Riaccendi le luci" riporta al mazzo.
 // ---------------------------------------------------------------
 
+/**
+ * @param {FilmMazzo} film
+ * @param {number} totale
+ * @param {boolean} senzaDiTe
+ */
 function apriMatch(film, totale, senzaDiTe) {
   if (!$("#view-room").classList.contains("is-active")) return;
   sala.matchAperto = true;
@@ -783,14 +874,15 @@ $("#btn-celebration-continue").addEventListener("click", () => chiudiMatch());
 document.addEventListener("keydown", (e) => {
   if (!$("#view-room").classList.contains("is-active")) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const bersaglio = /** @type {HTMLElement | null} */ (e.target);
+  if (bersaglio && /^(INPUT|TEXTAREA|SELECT)$/.test(bersaglio.tagName)) return;
   if (e.key === "Escape") { chiudiMatch(); chiudiProgramma(); }
   if (e.key === "ArrowRight") { e.preventDefault(); vota(true); }
   if (e.key === "ArrowLeft") { e.preventDefault(); vota(false); }
   if (e.key === "z" || e.key === "Z" || e.key === "Backspace") riavvolgi();
 });
 
-const inviteInput = $(".invito input");
+const inviteInput = /** @type {HTMLInputElement} */ ($(".invito input"));
 inviteInput.title = inviteInput.value;
 
 $("#btn-copy-invite").addEventListener("click", async () => {
@@ -815,6 +907,9 @@ $("#btn-copy-invite").addEventListener("click", async () => {
 
 const HISTORY_KEY = "cinequorum_history_v1";
 
+/** @typedef {{ id: string, date: string, matches: { key: string, title: string, genre: string, tag: string, voteCount?: number }[] }} SerataSalvata */
+
+/** @returns {SerataSalvata[]} */
 function loadHistory() {
   try {
     const raw = localStorage.getItem(HISTORY_KEY);
@@ -856,6 +951,7 @@ function renderHistory() {
   const listEl = $("#history-list");
 
   const allMatches = history.flatMap((s) => s.matches);
+  /** @type {Record<string, number>} */
   const genreCounts = {};
   allMatches.forEach((m) => {
     genreCounts[m.genre] = (genreCounts[m.genre] || 0) + 1;
@@ -903,7 +999,7 @@ function renderSummary() {
     return;
   }
 
-  const ranked = [...state.matches].sort((a, b) => b.voteCount - a.voteCount);
+  const ranked = [...state.matches].sort((a, b) => (b.voteCount ?? 0) - (a.voteCount ?? 0));
   list.innerHTML = ranked
     .map(
       (m, i) => `
