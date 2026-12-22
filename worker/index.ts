@@ -53,8 +53,9 @@ async function creaStanza(request: Request, env: Env): Promise<Response> {
   try {
     mazzo = await cercaMazzo(filtri, exclude, env.TMDB_READ_TOKEN, env.TMDB_BASE_URL);
   } catch (errore) {
-    if (errore instanceof ErroreTmdb) return json({ errore: "TMDB non risponde, riprova tra poco." }, 502);
-    throw errore;
+    if (!(errore instanceof ErroreTmdb)) throw errore;
+    console.error(errore.message); // nei log si distingue un token sbagliato (401) da TMDB fermo
+    return json({ errore: "TMDB non risponde, riprova tra poco." }, 502);
   }
   if (mazzo.length === 0) return json({ errore: "Nessun titolo TMDB corrisponde a questi filtri." }, 422);
 

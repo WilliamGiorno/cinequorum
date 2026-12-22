@@ -103,6 +103,30 @@ afterEach(() => {
 });
 
 describe("stanza in tempo reale", () => {
+  it("messaggioNullRiceveUnErrore", async () => {
+    const anna = await collegaClient(await creaStanza());
+    anna.inviaTesto("null");
+    expect(await anna.attendiTipo("errore")).toMatchObject({ motivo: "Messaggio non valido." });
+  });
+
+  it("chiNonEEntratoNonRiceveNienteDellaSala", async () => {
+    const roomId = await creaStanza();
+    const spione = await collegaClient(roomId);
+    const [anna] = await faiEntrare(roomId, 1);
+    await vota(anna, "passed", 1);
+    expect(spione.messaggi).toEqual([]);
+  });
+
+  it("votoRipetutoNonRitrasmetteAllaSala", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza("unanimita"), 2);
+    await vota(anna, "passed", 1);
+    const da = anna.messaggi.length;
+    anna.invia({ tipo: "swipe", movieId: 201, decisione: "passed" });
+    await vota(bruno, "passed", 2);
+    await anna.attendiTipo("aggiornamento", da);
+    expect(anna.messaggi.slice(da)).toHaveLength(1);
+  });
+
   it("joinRiceveloStatoConMazzoSenzaTokenTmdb", async () => {
     const roomId = await creaStanza();
     const anna = await collegaClient(roomId);
@@ -154,14 +178,14 @@ describe("stanza in tempo reale", () => {
     expect(testoDiAnna, "Anna vede solo il conteggio aggregato").not.toContain(UID_BRUNO);
     expect(testoDiAnna).not.toContain("passed");
     expect(anna.messaggi.find((m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, unknown>)["202"])?.conteggi).toEqual({
-      "202": { si: 0, votanti: 1 },
+      "202": { votanti: 1 },
     });
 
     const terza = await collegaClient(roomId);
     terza.invia({ tipo: "join", uid: "uid-terza-0003", nome: "Terza" });
     const stato = await terza.attendiTipo("stanza");
     expect(stato.tuoi).toEqual({});
-    expect(stato.conteggi).toEqual({ "202": { si: 0, votanti: 1 } });
+    expect(stato.conteggi).toEqual({ "202": { votanti: 1 } });
     anna.chiudi();
     bruno.chiudi();
     terza.chiudi();
@@ -179,7 +203,7 @@ describe("stanza in tempo reale", () => {
 
     anna.invia({ tipo: "swipe", movieId: 202, decisione: "rented" });
     const aggiornamento = await anna.attendi((m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, unknown>)["202"] !== undefined);
-    expect(aggiornamento.conteggi, "il voto resta uno solo, a nome di Anna").toEqual({ "202": { si: 1, votanti: 1 } });
+    expect(aggiornamento.conteggi, "il voto resta uno solo, a nome di Anna").toEqual({ "202": { votanti: 1 } });
     expect(aggiornamento.partecipanti).toEqual(["Anna"]);
     anna.chiudi();
   });
@@ -337,12 +361,12 @@ describe("voti annullati e veti", () => {
     await vota(membri[0], "rented", 1);
     let da = membri[2].messaggi.length;
     membri[2].invia({ tipo: "annulla", movieId: 201 });
-    expect(conteggio(await membri[2].attendiTipo("aggiornamento", da)), "il voto altrui resta").toEqual({ si: 1, votanti: 1 });
+    expect(conteggio(await membri[2].attendiTipo("aggiornamento", da)), "il voto altrui resta").toEqual({ votanti: 1 });
 
     await vota(membri[1], "rented", 2);
     da = membri[0].messaggi.length;
     membri[0].invia({ tipo: "annulla", movieId: 201 });
-    expect(conteggio(await membri[0].attendiTipo("aggiornamento", da))).toEqual({ si: 2, votanti: 2 });
+    expect(conteggio(await membri[0].attendiTipo("aggiornamento", da))).toEqual({ votanti: 2 });
     membri.forEach((m) => m.chiudi());
   });
 

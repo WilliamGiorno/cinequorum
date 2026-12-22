@@ -42,9 +42,8 @@ export interface FilmMazzo extends FilmTmdb {
   voteCount?: number;
 }
 
-/** Conteggi aggregati di un titolo: quanti sì e quanti hanno votato. Nessun voto individuale. */
+/** Conteggio di un titolo: solo quanti hanno votato. I sì si scoprono con il match. */
 export interface Conteggio {
-  si: number;
   votanti: number;
 }
 

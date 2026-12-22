@@ -82,3 +82,46 @@ test("filtri troppo stretti: un messaggio chiaro e si può riprovare", async ({ 
   await expect(page.getByText("Nessun titolo TMDB corrisponde a questi filtri.")).toBeVisible();
   await expect(apri).toBeEnabled();
 });
+
+test("se la connessione cade non si vota a vuoto, poi si riprende da dove si era", async ({ browser }) => {
+  const host = await apriGiocatore(browser);
+  const rete = { giu: false, cadi: () => {} };
+  await host.pagina.routeWebSocket(/\/ws$/, (ws) => {
+    if (rete.giu) return ws.close();
+    const server = ws.connectToServer();
+    rete.cadi = () => { server.close(); ws.close(); };
+  });
+  await creaStanza(host);
+  await vota(host.pagina, "No");
+  await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
+
+  rete.giu = true;
+  rete.cadi();
+  await expect(host.pagina.getByText("Connessione persa")).toBeVisible();
+  await expect(host.pagina.getByRole("button", { name: "Sì", exact: true })).toBeDisabled();
+  rete.giu = false;
+  await expect(host.pagina.getByText("Connessione persa")).toBeHidden();
+  await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
+  await vota(host.pagina, "No");
+  await expect(titolo(host.pagina, "Whiplash")).toBeVisible();
+  await chiudi(host);
+});
+
+test("un link sbagliato lo dice", async ({ page }) => {
+  await entra({ pagina: page }, `/?stanza=${"0".repeat(64)}`, "Ugo");
+  await expect(page.getByRole("heading", { name: "Questa sala non esiste" })).toBeVisible();
+  await page.getByRole("button", { name: "Torna alla home" }).click();
+  await expect(page.getByRole("button", { name: "Apri una stanza" })).toBeVisible();
+});
+
+test("chi ha finito il mazzo vede arrivare il match degli altri", async ({ browser }) => {
+  const { host, ospite } = await salaPerDue(browser);
+  for (const atteso of ["Alien", "Il Grande Lebowski", "Whiplash", "Coco", "Kill Bill", "Harry Potter e i doni della morte - Parte 1"]) {
+    await expect(titolo(host.pagina, atteso)).toBeVisible();
+    await vota(host.pagina, "Sì");
+  }
+  await expect(host.pagina.getByText("nessun match è scattato")).toBeVisible();
+  await vota(ospite.pagina, "Sì");
+  await expect(host.pagina.getByRole("button", { name: "Vedi il riepilogo" })).toBeVisible();
+  await chiudi(host, ospite);
+});

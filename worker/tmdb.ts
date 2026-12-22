@@ -54,6 +54,7 @@ export async function cercaMazzo(
     const risposta = await fetch(`${baseUrl}/discover/movie?${parametri}`, {
       // il token sta nell'header, non nell'indirizzo: gli indirizzi finiscono in log e tracce
       headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
     });
     if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
     corpo = (await risposta.json()) as TmdbDiscover;

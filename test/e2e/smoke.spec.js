@@ -6,7 +6,8 @@ const { apriGiocatore, creaStanza, entra, titolo, poltrone } = require("./ui.js"
 test("smoke: la pagina si apre e due browser si vedono nella stessa sala", async ({ browser, request }) => {
   const html = await (await request.get("/")).text();
   for (const [, percorso] of html.matchAll(/(?:src|href)="([\w/]+\.(?:js|css))"/g)) {
-    expect((await request.get(`/${percorso}`)).status(), percorso).toBe(200);
+    // un file mancante risponde comunque 200, con la home: conta il tipo
+    expect((await request.get(`/${percorso}`)).headers()["content-type"], percorso).toMatch(/javascript|css/);
   }
 
   const host = await apriGiocatore(browser);
