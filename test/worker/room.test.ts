@@ -89,7 +89,7 @@ async function faiEntrare(roomId: string, quanti: number, da = 0): Promise<Clien
 }
 
 /** Vota e aspetta che la stanza abbia contato il voto (il match, se scatta, arriva prima del conteggio). */
-async function vota(client: Client, decisione: "rented" | "passed", votantiAttesi: number, movieId = 201): Promise<void> {
+async function vota(client: Client, decisione: "rented" | "passed" | "vetoed", votantiAttesi: number, movieId = 201): Promise<void> {
   client.invia({ tipo: "swipe", movieId, decisione });
   await client.attendi(
     (m) => m.tipo === "aggiornamento" && (m.conteggi as Record<string, { votanti: number }>)[String(movieId)]?.votanti === votantiAttesi,
@@ -309,5 +309,54 @@ describe("soglia sui membri della stanza", () => {
     await vota(membri[1], "rented", 2, 202);
     expect(membri[1].messaggi.some((m) => m.tipo === "match" && m.movieId === 202), "ora 2 sì su 4 non bastano").toBe(false);
     [...membri, ...tardi].forEach((m) => m.chiudi());
+  });
+});
+
+describe("voti annullati e veti", () => {
+  const conteggio = (m: { [chiave: string]: unknown }, movieId = "201") => (m.conteggi as Record<string, unknown> | undefined)?.[movieId];
+
+  it("ilVotoAnnullatoSparisceDalServerENonAiutaUnMatch", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 3);
+    await vota(membri[0], "rented", 1);
+    const da = membri[1].messaggi.length;
+    membri[0].invia({ tipo: "annulla", movieId: 201 });
+    await membri[1].attendi((m) => m.tipo === "aggiornamento" && conteggio(m) === undefined, da);
+    await vota(membri[1], "rented", 1);
+    expect(haMatch(membri[1]), "il sì annullato non conta più: 1 su 3").toBe(false);
+
+    membri[0].chiudi();
+    const [ricaricato] = await faiEntrare(roomId, 1, 0);
+    expect((await ricaricato.attendiTipo("stanza")).tuoi).toEqual({});
+    [ricaricato, membri[1], membri[2]].forEach((m) => m.chiudi());
+  });
+
+  it("annullareToccaSoloIlProprioVotoENonUnMatchGiaScattato", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 3);
+    await vota(membri[0], "rented", 1);
+    let da = membri[2].messaggi.length;
+    membri[2].invia({ tipo: "annulla", movieId: 201 });
+    expect(conteggio(await membri[2].attendiTipo("aggiornamento", da)), "il voto altrui resta").toEqual({ si: 1, votanti: 1 });
+
+    await vota(membri[1], "rented", 2);
+    da = membri[0].messaggi.length;
+    membri[0].invia({ tipo: "annulla", movieId: 201 });
+    expect(conteggio(await membri[0].attendiTipo("aggiornamento", da))).toEqual({ si: 2, votanti: 2 });
+    membri.forEach((m) => m.chiudi());
+  });
+
+  it("ilVetoRestaUnVetoDopoIlRicaricamentoEContaComeUnNo", async () => {
+    const roomId = await creaStanza("unanimita");
+    const membri = await faiEntrare(roomId, 2);
+    await vota(membri[0], "vetoed", 1);
+    await vota(membri[1], "rented", 2);
+    expect(haMatch(membri[1])).toBe(false);
+    expect(JSON.stringify(membri[1].messaggi), "agli altri il veto non si vede").not.toContain("vetoed");
+
+    membri[0].chiudi();
+    const [ricaricato] = await faiEntrare(roomId, 1, 0);
+    expect((await ricaricato.attendiTipo("stanza")).tuoi).toEqual({ "201": "vetoed" });
+    [ricaricato, membri[1]].forEach((m) => m.chiudi());
   });
 });

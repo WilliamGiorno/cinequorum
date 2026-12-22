@@ -4,8 +4,8 @@
 /** Come si decide un match: i sì di più della metà dei membri della stanza, oppure di tutti. */
 export type Modo = "maggioranza" | "unanimita";
 
-/** Il voto su un titolo. "rented" è sì, "passed" è no (il veto è un no). */
-export type Decisione = "rented" | "passed";
+/** Il voto su un titolo. "rented" è sì, "passed" è no, "vetoed" è un no che non torna rimescolando. */
+export type Decisione = "rented" | "passed" | "vetoed";
 
 /** I filtri scelti dall'host quando crea la stanza. */
 export interface FiltriStanza {
@@ -30,7 +30,7 @@ export interface FilmTmdb {
 }
 
 /** Stato di un film per il client: quello che ha deciso chi guarda. */
-export type StatoFilm = "pending" | "passed" | "rented" | "vetoed";
+export type StatoFilm = "pending" | Decisione;
 
 /** Un film del mazzo nel client. */
 export interface FilmMazzo extends FilmTmdb {
@@ -56,7 +56,8 @@ export interface Match {
 /** Messaggi dal client alla stanza (WebSocket). */
 export type MessaggioClient =
   | { tipo: "join"; uid: string; nome: string }
-  | { tipo: "swipe"; movieId: number; decisione: Decisione };
+  | { tipo: "swipe"; movieId: number; decisione: Decisione }
+  | { tipo: "annulla"; movieId: number };
 
 /** Messaggi dalla stanza al client (WebSocket). */
 export type MessaggioServer =

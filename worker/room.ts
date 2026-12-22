@@ -17,7 +17,7 @@ interface Partecipante {
 
 const LIMITE_MESSAGGIO = 2048;
 const RE_UID = /^[A-Za-z0-9-]{8,64}$/;
-const DECISIONI: readonly Decisione[] = ["rented", "passed"];
+const DECISIONI: readonly Decisione[] = ["rented", "passed", "vetoed"];
 
 /**
  * Una stanza di CineQuorum: un Durable Object per stanza, con i voti in SQLite e i client
@@ -62,7 +62,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * Un messaggio dal client: `join` per entrare in sala, `swipe` per votare.
+   * Un messaggio dal client: `join` per entrare in sala, `swipe` per votare, `annulla` per ritirare un voto.
    * @param ws il WebSocket del client
    * @param messaggio il testo JSON ricevuto, da controllare
    */
@@ -89,6 +89,15 @@ export class Room extends DurableObject<Env> {
     if (!configurazione) return;
     if (!Number.isSafeInteger(dati.movieId) || !configurazione.mazzo.some((film) => film.id === dati.movieId)) {
       return invia(ws, { tipo: "errore", motivo: "Questo titolo non è nel mazzo." });
+    }
+    if (dati.tipo === "annulla") {
+      // un match già scattato resta valido, con i voti che l'hanno deciso
+      this.ctx.storage.sql.exec(
+        "DELETE FROM votes WHERE uid = ? AND movie_id = ? AND movie_id NOT IN (SELECT movie_id FROM matches)",
+        partecipante.uid,
+        dati.movieId,
+      );
+      return this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(), conteggi: this.conteggi() });
     }
     if (!DECISIONI.includes(dati.decisione)) return invia(ws, { tipo: "errore", motivo: "Decisione non valida." });
 
@@ -188,6 +197,7 @@ function leggiMessaggio(messaggio: string | ArrayBuffer): MessaggioClient | null
   if (dati.tipo === "swipe" && typeof dati.movieId === "number" && typeof dati.decisione === "string") {
     return { tipo: "swipe", movieId: dati.movieId, decisione: dati.decisione as Decisione };
   }
+  if (dati.tipo === "annulla" && typeof dati.movieId === "number") return { tipo: "annulla", movieId: dati.movieId };
   return null;
 }
 

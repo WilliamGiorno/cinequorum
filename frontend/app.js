@@ -8,6 +8,7 @@
 /** @typedef {import("../tipi/modello").Conteggio} Conteggio */
 /** @typedef {import("../tipi/modello").Modo} Modo */
 /** @typedef {import("../tipi/modello").StatoFilm} StatoFilm */
+/** @typedef {import("../tipi/modello").Decisione} Decisione */
 /** @typedef {import("../tipi/modello").MessaggioClient} MessaggioClient */
 /** @typedef {import("../tipi/modello").MessaggioServer} MessaggioServer */
 
@@ -432,7 +433,7 @@ const sala = {
   timerMatch: undefined,
 };
 
-const pendenti = () => state.deck.filter((m) => m.status === "pending");
+const pendenti = () => CQMazzo.daVotare(state.deck, state.matches);
 const cardSotto = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sotto"]'));
 const cardSopra = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sopra"]'));
 
@@ -505,6 +506,8 @@ function togliCard() {
 // Monta lo schermo dallo stato: la prima card in attesa sopra, la seconda sotto.
 function monta() {
   togliCard();
+  sala.swipe?.disattiva(); // la card tolta può essere ancora sotto il dito
+  schermo.classList.remove("scopre");
   sala.swipe = null;
   sala.corrente = null;
   $("#fine").hidden = true;
@@ -518,6 +521,14 @@ function monta() {
   updateStats();
   descriviFila();
   return el;
+}
+
+// Un film vinto grazie ai voti degli altri lascia lo schermo: non c'è più niente da votare.
+function togliVinti() {
+  if (sala.matchAperto) return; // ci ripensa chiudiMatch
+  const vinto = [cardSopra(), cardSotto()].some((card) => card && state.matches.some((m) => m.id === Number(card.dataset.id)));
+  if (vinto) entra(monta());
+  else updateStats();
 }
 
 // Un'entrata sola: la card sale al suo posto. Niente opacità da zero, il contenuto c'è subito.
@@ -554,7 +565,7 @@ function lasciaSala() {
 }
 
 // Un voto (sì, no) o un veto sul film che è sullo schermo.
-/** @param {StatoFilm} status */
+/** @param {Decisione} status */
 function registra(status) {
   const film = sala.corrente;
   if (!film) return;
@@ -562,7 +573,7 @@ function registra(status) {
   if (via) { via.dataset.pos = "via"; via.style.pointerEvents = "none"; }
   film.status = status;
   sala.ultimo = { film, match: false, dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
-  invia({ tipo: "swipe", movieId: film.id, decisione: status === "rented" ? "rented" : "passed" });
+  invia({ tipo: "swipe", movieId: film.id, decisione: status });
   if (status !== "vetoed") $(".poltrona.tu", $("#fila"))?.classList.add("votato");
 
   const r = ridotto();
@@ -606,6 +617,7 @@ function riavvolgi() {
   sala.ultimo = null;
   clearTimeout(sala.timerFine);
   film.status = "pending";
+  invia({ tipo: "annulla", movieId: film.id });
   const el = monta();
   if (el && !ridotto()) {
     // la card torna da dove era uscita
@@ -714,6 +726,7 @@ function riceviMatch(movieId, si, membri) {
   const mioVoto = sala.ultimo && sala.ultimo.film.id === movieId ? sala.ultimo : null;
   if (!mioVoto) {
     $("#annuncio").textContent = `Match: ${film.title}, ${si} sì su ${membri}.`;
+    togliVinti();
     return;
   }
   mioVoto.match = true;
@@ -756,10 +769,11 @@ function renderMatches() {
 }
 
 function updateStats() {
-  $("#stat-remaining").textContent = String(pendenti().length);
-  $$("#cortesia i").forEach((d, i) => d.classList.toggle("spenta", state.deck[i].status !== "pending"));
+  const daVotare = new Set(pendenti());
+  $("#stat-remaining").textContent = String(daVotare.size);
+  $$("#cortesia i").forEach((d, i) => d.classList.toggle("spenta", !daVotare.has(state.deck[i])));
   $pulsante("#btn-rewind").disabled = !sala.ultimo || sala.ultimo.match;
-  const finito = pendenti().length === 0;
+  const finito = daVotare.size === 0;
   $pulsante("#btn-rent").disabled = $pulsante("#btn-pass").disabled = $pulsante("#btn-veto").disabled = finito;
 }
 
@@ -768,15 +782,16 @@ function mostraFine() {
   $$(".poltrona", $("#fila")).forEach((s) => s.classList.remove("votato"));
   updateStats();
   const hasMatches = state.matches.length > 0;
+  const daRimescolare = CQMazzo.rimescolabili(state.deck, state.matches).length > 0;
   const fine = $("#fine");
   fine.innerHTML = `
     <h2>Fine del mazzo</h2>
     <p>Avete visto tutti i film disponibili stasera${hasMatches ? "." : ", e nessun match è scattato."}</p>
     <div class="fine-azioni">
       ${hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : ""}
-      <button class="btn btn-secondario" id="btn-new-deck">Rimescola il mazzo</button>
+      ${daRimescolare ? `<button class="btn btn-secondario" id="btn-new-deck">Rimescola il mazzo</button>` : ""}
     </div>`;
-  $("#btn-new-deck").addEventListener("click", openNewDeck);
+  if (daRimescolare) $("#btn-new-deck").addEventListener("click", openNewDeck);
   if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
   fine.hidden = false;
   if (!ridotto()) gsap.fromTo(fine, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.45, ease: "expo.out" });
@@ -795,11 +810,8 @@ function shuffleDeck() {
 }
 
 function openNewDeck() {
-  // i match restano validi e i titoli vietati restano fuori — solo i "no" tornano in gioco
-  const matchedIds = new Set(state.matches.map((m) => m.id));
-  const resettable = state.deck.filter((m) => !matchedIds.has(m.id) && m.status !== "vetoed");
-  const toReset = resettable.length > 0 ? resettable : state.deck.filter((m) => m.status !== "vetoed");
-  toReset.forEach((m) => { m.status = "pending"; });
+  // i match restano validi e i titoli vietati restano fuori: tutti gli altri tornano in gioco
+  CQMazzo.rimescolabili(state.deck, state.matches).forEach((m) => { m.status = "pending"; });
 
   shuffleDeck();
   sala.ultimo = null;
@@ -889,6 +901,7 @@ function chiudiMatch(subito = false) {
     sala.matchAperto = false;
     if (subito) return;
     if (sala.fineInSospeso) { sala.fineInSospeso = false; mostraFine(); }
+    else togliVinti();
     // il numero in alto fa un piccolo scatto: il film è arrivato in programma
     if (!ridotto()) gsap.fromTo("#n-match", { scale: 1.35 }, { scale: 1, duration: 0.45, ease: "back.out(2.5)" });
     const dopo = pendenti().length ? $("#btn-rent") : $("#fine button");
