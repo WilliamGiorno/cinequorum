@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const TOKEN_TMDB = "token-tmdb-di-prova";
 const FILM_TMDB = [
-  { id: 101, title: "Alien", overview: "Un segnale.", poster_path: "/alien.jpg", release_date: "1979-05-25", genre_ids: [878], vote_average: 8.1 },
-  { id: 102, title: "Il Grande Lebowski", overview: "Un tappeto.", poster_path: null, release_date: "1998-03-06", genre_ids: [35], vote_average: 7.3 },
-  { id: 103, title: "Coco", overview: "Un regno.", poster_path: "/coco.jpg", release_date: "2017-10-27", genre_ids: [16, 10751], vote_average: 8.2 },
+  { id: 101, title: "Alien", overview: "Un segnale.", poster_path: "/alien.jpg", release_date: "1979-05-25", genre_ids: [878], vote_average: 8.1, vote_count: 900 },
+  { id: 102, title: "Il Grande Lebowski", overview: "Un tappeto.", poster_path: null, release_date: "1998-03-06", genre_ids: [35], vote_average: 7.3, vote_count: 900 },
+  { id: 103, title: "Coco", overview: "Un regno.", poster_path: "/coco.jpg", release_date: "2017-10-27", genre_ids: [16, 10751], vote_average: 8.2, vote_count: 900 },
 ];
 
 function simulaTmdb(risultati: unknown[] = FILM_TMDB, stato = 200) {
@@ -55,6 +55,16 @@ describe("creazione stanza", () => {
     expect(new Headers(opzioni?.headers).get("authorization")).toBe(`Bearer ${TOKEN_TMDB}`);
     expect(String(indirizzo)).not.toContain(TOKEN_TMDB);
     expect(String(indirizzo)).not.toMatch(/api_key|token|bearer/i);
+  });
+
+  it("creaRoomSenzaAnniUsaDal2000AOggi", async () => {
+    const fetchSpy = simulaTmdb();
+    const { yearFrom: _da, yearTo: _a, ...senzaAnni } = FILTRI_VALIDI;
+    const risposta = await exports.default.fetch(richiesta(senzaAnni, "198.51.100.22"));
+    expect(risposta.status).toBe(201);
+    const { searchParams } = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(searchParams.get("primary_release_date.gte")).toBe("2000-01-01");
+    expect(searchParams.get("primary_release_date.lte")).toBe(new Date().toISOString().slice(0, 10));
   });
 
   it("creaRoomNonChiedeFilmNonAncoraUsciti", async () => {

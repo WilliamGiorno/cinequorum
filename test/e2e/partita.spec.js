@@ -16,8 +16,11 @@ const chiudi = (...giocatori) => Promise.all(giocatori.map((g) => g.contesto.clo
 test("due giocatori votano lo stesso film e arrivano al match insieme", async ({ browser }) => {
   const { host, ospite } = await salaPerDue(browser, { viewport: { width: 390, height: 844 } });
 
+  const punteggio = host.pagina.locator('.card[data-pos="sopra"] .punteggio');
+  await expect(punteggio).toContainText("7,4");
   await vota(host.pagina, "Sì");
   await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
+  await expect(punteggio, "solo tre voti su TMDB").toHaveText("Ancora pochi voti");
   await expect(ospite.pagina.locator("#fila")).toHaveAttribute("aria-label", /Hanno già votato questo film: 1/);
   await expect(ospite.pagina.locator("#proiezione"), "un sì su due non basta").toBeHidden();
 
@@ -42,11 +45,12 @@ test("riavvolgi ritira il voto, il veto resta dopo un ricaricamento", async ({ b
 
   await vota(host.pagina, "Sì");
   await expect(ospite.pagina.locator("#fila")).toHaveAttribute("aria-label", /questo film: 1/);
+  await expect(ospite.pagina.getByRole("button", { name: /Riavvolgi/ }), "non ha ancora votato").toBeDisabled();
   await host.pagina.getByRole("button", { name: /Riavvolgi/ }).click();
   await expect(titolo(host.pagina, "Alien")).toBeVisible();
   await expect(ospite.pagina.locator("#fila")).toHaveAttribute("aria-label", /questo film: 0/);
 
-  await host.pagina.getByRole("button", { name: /Vieta/ }).click();
+  await host.pagina.getByRole("button", { name: /Veto/ }).click();
   await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
   await entra(host, link, "Marco");
   for (const atteso of ["Il Grande Lebowski", "Whiplash", "Coco", "Kill Bill", "Harry Potter e i doni della morte - Parte 1"]) {
@@ -56,6 +60,17 @@ test("riavvolgi ritira il voto, il veto resta dopo un ricaricamento", async ({ b
   await host.pagina.getByRole("button", { name: "Rimescola il mazzo" }).click();
   await expect(host.pagina.locator("#stat-remaining"), "il film vietato non torna").toHaveText("5");
   await chiudi(host, ospite);
+});
+
+test("gli anni sono facoltativi e «da» non supera «a»", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Apri una stanza" }).click();
+  await expect(page.getByText("Dal 2000 a oggi")).toBeVisible();
+  await expect(page.locator("#year-from")).toBeHidden();
+  await page.getByText("Cambia").click();
+  await page.locator("#year-to").selectOption("2010");
+  await expect(page.getByText("Dal 2000 al 2010")).toBeVisible();
+  await expect(page.locator("#year-from").locator('option[value="2015"]')).toBeDisabled();
 });
 
 test("filtri troppo stretti: un messaggio chiaro e si può riprovare", async ({ page }) => {

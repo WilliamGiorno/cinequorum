@@ -54,7 +54,28 @@
     return [...anni, annoCorrente];
   }
 
-  const api = { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro };
+  /**
+   * Il riepilogo degli anni scelti.
+   * @param {number} da
+   * @param {number} a
+   * @param {number} annoCorrente
+   */
+  function riepilogoAnni(da, a, annoCorrente) {
+    if (da === a) return `Solo il ${da}`;
+    return a === annoCorrente ? `Dal ${da} a oggi` : `Dal ${da} al ${a}`;
+  }
+
+  const VOTI_MINIMI = 50; // con meno voti la media di TMDB dice poco: bastano pochi entusiasti per un 10
+
+  /**
+   * Il voto da mostrare sulla card ("8,4"), o null se i voti sono troppo pochi per fidarsi.
+   * @param {{ voteAverage: number, voteTotal?: number }} film
+   */
+  function votoAffidabile({ voteAverage, voteTotal = 0 }) {
+    return voteTotal >= VOTI_MINIMI && voteAverage > 0 ? voteAverage.toFixed(1).replace(".", ",") : null;
+  }
+
+  const api = { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro, riepilogoAnni, votoAffidabile };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else /** @type {any} */ (globalThis).CQMazzo = api;
 })();

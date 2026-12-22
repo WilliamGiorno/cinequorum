@@ -1,7 +1,7 @@
 // Quali film si ripropongono (mai quelli già vinti o vietati) e come si descrivono.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro } = require("../frontend/shared/mazzo.js");
+const { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro, riepilogoAnni, votoAffidabile } = require("../frontend/shared/mazzo.js");
 
 const film = (id, status) => ({ id, status });
 const ids = (lista) => lista.map((f) => f.id);
@@ -27,4 +27,17 @@ test("un film senza genere non lascia puntini orfani né vince come genere", () 
 test("gli anni arrivano sempre a quello in corso, senza doppioni", () => {
   assert.deepEqual(anniFiltro(2026).slice(-3), [2020, 2025, 2026]);
   assert.deepEqual(anniFiltro(2025).slice(-2), [2020, 2025]);
+});
+
+test("il riepilogo degli anni dice «a oggi» solo se arriva all'anno in corso", () => {
+  assert.equal(riepilogoAnni(2000, 2026, 2026), "Dal 2000 a oggi");
+  assert.equal(riepilogoAnni(1980, 1995, 2026), "Dal 1980 al 1995");
+  assert.equal(riepilogoAnni(1995, 1995, 2026), "Solo il 1995");
+});
+
+test("il voto si mostra solo se abbastanza persone hanno votato", () => {
+  assert.equal(votoAffidabile({ voteAverage: 8.44, voteTotal: 50 }), "8,4");
+  assert.equal(votoAffidabile({ voteAverage: 10, voteTotal: 49 }), null);
+  assert.equal(votoAffidabile({ voteAverage: 0, voteTotal: 0 }), null);
+  assert.equal(votoAffidabile({ voteAverage: 8 }), null, "stanza creata prima che il dato esistesse");
 });

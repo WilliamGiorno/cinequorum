@@ -90,7 +90,7 @@ const state = {
   partecipanti: [],
   people: 0,
   participantName: "Host",
-  filters: { genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode: "maggioranza", mood: null },
+  filters: { genres: [], providers: [], yearFrom: 2000, yearTo: new Date().getFullYear(), mode: "maggioranza", mood: null },
 };
 
 /**
@@ -244,7 +244,17 @@ function initCreateRoomForm() {
   const toSelect = $campo("#year-to");
   years.forEach((y) => fromSelect.appendChild(new Option(String(y), String(y))));
   years.forEach((y) => toSelect.appendChild(new Option(String(y), String(y), false, y === annoCorrente)));
-  fromSelect.value = "1970";
+  fromSelect.value = "2000";
+  // "da" non può superare "a": gli anni impossibili non si possono scegliere
+  const aggiornaAnni = () => {
+    const [da, a] = [Number(fromSelect.value), Number(toSelect.value)];
+    $("#anni-riepilogo").textContent = CQMazzo.riepilogoAnni(da, a, annoCorrente);
+    for (const voce of /** @type {HTMLOptionElement[]} */ ($$("option", fromSelect))) voce.disabled = Number(voce.value) > a;
+    for (const voce of /** @type {HTMLOptionElement[]} */ ($$("option", toSelect))) voce.disabled = Number(voce.value) < da;
+  };
+  fromSelect.addEventListener("change", aggiornaAnni);
+  toSelect.addEventListener("change", aggiornaAnni);
+  aggiornaAnni();
 
   $("#create-room-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -446,6 +456,10 @@ const rigaDati = (...pezzi) => escapa(CQMazzo.rigaDati(...pezzi));
  */
 function creaCard(film, pos) {
   const el = document.createElement("article");
+  const voto = CQMazzo.votoAffidabile(film);
+  const punteggio = voto
+    ? `<p class="punteggio"><span class="sr">Voto TMDB </span><span aria-hidden="true">★</span> <b>${voto}</b><small>/10</small></p>`
+    : `<p class="punteggio punteggio-assente">Ancora pochi voti</p>`;
   el.className = "card riquadro";
   el.dataset.pos = pos;
   el.dataset.id = String(film.id);
@@ -456,7 +470,10 @@ function creaCard(film, pos) {
     <span class="etichetta etichetta-si" aria-hidden="true">Sì, lo guarderei</span>
     <span class="etichetta etichetta-no" aria-hidden="true">No, passo</span>
     <div class="card-testo">
-      <p class="card-meta">${rigaDati(film.genre, film.releaseYear, film.voteAverage > 0 && `★ ${film.voteAverage.toFixed(1)}`)}</p>
+      <div class="card-testa">
+        <p class="card-meta">${rigaDati(film.genre, film.releaseYear)}</p>
+        ${punteggio}
+      </div>
       <h2 class="titolo">${escapa(film.title)}</h2>
       <p class="sinossi">${escapa(film.overview)}</p>
       <button type="button" class="leggi" aria-expanded="false" hidden>Leggi tutto</button>
@@ -788,7 +805,9 @@ function updateStats() {
   const daVotare = new Set(pendenti());
   $("#stat-remaining").textContent = String(daVotare.size);
   $$("#cortesia i").forEach((d, i) => d.classList.toggle("spenta", !daVotare.has(state.deck[i])));
-  $pulsante("#btn-rewind").disabled = !sala.ultimo || sala.ultimo.match;
+  const annullabile = sala.ultimo !== null && !sala.ultimo.match;
+  $pulsante("#btn-rewind").disabled = !annullabile;
+  $("#rewind-nota").textContent = annullabile ? "annulla l'ultimo voto" : "niente da annullare";
   const finito = daVotare.size === 0;
   $pulsante("#btn-rent").disabled = $pulsante("#btn-pass").disabled = $pulsante("#btn-veto").disabled = finito;
 }
