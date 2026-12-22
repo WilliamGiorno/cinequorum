@@ -212,7 +212,17 @@ function initCreateRoomForm() {
   const providerChips = $("#provider-chips");
   GENRES.forEach((g) => buildChip(genreChips, g, GENRE_LABELS[g], "genre"));
   MOODS.forEach((m) => buildChip(moodChips, m.value, m.label, "mood", "radio"));
+  buildChip(providerChips, "", "Nessuna preferenza", "provider-nessuna");
   PROVIDERS.forEach((p) => buildChip(providerChips, p, p, "provider"));
+
+  // "Nessuna preferenza" e le singole piattaforme si escludono; senza piattaforme resta spuntata lei
+  const nessuna = /** @type {HTMLInputElement} */ ($('input[name="provider-nessuna"]'));
+  nessuna.checked = true;
+  providerChips.addEventListener("change", (e) => {
+    const piattaforme = /** @type {HTMLInputElement[]} */ ($$('input[name="provider"]', providerChips));
+    if (e.target === nessuna) piattaforme.forEach((p) => { p.checked = false; });
+    nessuna.checked = !piattaforme.some((p) => p.checked);
+  });
 
   $("#btn-mode-genre").addEventListener("click", () => setFilterMode("genre"));
   $("#btn-mode-mood").addEventListener("click", () => setFilterMode("mood"));
@@ -665,8 +675,8 @@ function riceviMessaggio(messaggio) {
     }
     $("#cortesia").innerHTML = state.deck.length <= 12 ? "<i></i>".repeat(state.deck.length) : "";
     $("#stat-people").textContent = `${state.people} persone`;
-    $("#stat-threshold").textContent = state.filters.mode === "unanimita" ? "tutti i sì" : "più della metà dei sì";
-    $("#stat-providers").textContent = state.filters.providers.length === 0 ? "tutti" : state.filters.providers.join(", ");
+    $("#stat-threshold").textContent = state.filters.mode === "unanimita" ? "i sì di tutti" : "i sì di più di metà sala";
+    $("#stat-providers").textContent = state.filters.providers.length === 0 ? "nessuna preferenza" : state.filters.providers.join(", ");
     renderFila();
     renderMatches();
     entra(monta());
@@ -681,7 +691,7 @@ function riceviMessaggio(messaggio) {
     return;
   }
   if (messaggio.tipo === "match") {
-    riceviMatch(messaggio.movieId, messaggio.si, messaggio.votanti);
+    riceviMatch(messaggio.movieId, messaggio.si, messaggio.membri);
     return;
   }
   $("#annuncio").textContent = messaggio.motivo;
@@ -691,9 +701,9 @@ function riceviMessaggio(messaggio) {
  * Un titolo ha raggiunto la soglia: va in programma per tutti. Se è l'ultimo voto nostro, si apre la proiezione.
  * @param {number} movieId
  * @param {number} si
- * @param {number} votanti
+ * @param {number} membri
  */
-function riceviMatch(movieId, si, votanti) {
+function riceviMatch(movieId, si, membri) {
   const film = state.deck.find((m) => m.id === movieId);
   if (!film || state.matches.some((m) => m.id === movieId)) return;
   film.voteCount = si;
@@ -703,7 +713,7 @@ function riceviMatch(movieId, si, votanti) {
 
   const mioVoto = sala.ultimo && sala.ultimo.film.id === movieId ? sala.ultimo : null;
   if (!mioVoto) {
-    $("#annuncio").textContent = `Match: ${film.title}, ${si} sì su ${votanti}.`;
+    $("#annuncio").textContent = `Match: ${film.title}, ${si} sì su ${membri}.`;
     return;
   }
   mioVoto.match = true;
@@ -711,7 +721,7 @@ function riceviMatch(movieId, si, votanti) {
     clearTimeout(sala.timerFine);
     sala.fineInSospeso = true;
   }
-  sala.timerMatch = setTimeout(() => apriMatch(film, si, votanti, mioVoto.dir !== 1), ridotto() ? 0 : 220);
+  sala.timerMatch = setTimeout(() => apriMatch(film, si, membri, mioVoto.dir !== 1), ridotto() ? 0 : 220);
 }
 
 // La fila: una poltrona a testa. La spia dice chi ha già votato il film sullo schermo, non cosa ha votato.
@@ -805,10 +815,10 @@ function openNewDeck() {
 /**
  * @param {FilmMazzo} film
  * @param {number} si
- * @param {number} votanti
+ * @param {number} membri
  * @param {boolean} senzaDiTe
  */
-function apriMatch(film, si, votanti, senzaDiTe) {
+function apriMatch(film, si, membri, senzaDiTe) {
   if (!$("#view-room").classList.contains("is-active")) return;
   sala.matchAperto = true;
   chiudiProgramma();
@@ -817,11 +827,11 @@ function apriMatch(film, si, votanti, senzaDiTe) {
   pro.querySelector(".forma, .poster")?.remove();
   pro.insertAdjacentHTML("afterbegin", formaDi(film));
   $("#p-titolo").textContent = film.title;
-  $("#p-voti").textContent = `${si} sì su ${votanti}. ${state.filters.mode === "unanimita" ? "Tutti d'accordo." : "Maggioranza raggiunta."}`;
+  $("#p-voti").textContent = `${si} sì su ${membri}. ${state.filters.mode === "unanimita" ? "Tutti d'accordo." : "Maggioranza raggiunta."}`;
   $("#m-nota").textContent = senzaDiTe
     ? "Tu avevi detto no, ma la sala ha deciso così. Lo trovi in programma."
     : "È in programma. Il resto del mazzo vi aspetta.";
-  $("#annuncio").textContent = `Match: ${film.title}, ${si} sì su ${votanti}.`;
+  $("#annuncio").textContent = `Match: ${film.title}, ${si} sì su ${membri}.`;
 
   const zonaVoto = $("#zona-voto");
   const zonaMatch = $("#zona-match");

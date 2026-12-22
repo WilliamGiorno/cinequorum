@@ -32,11 +32,12 @@ Questi sono i punti che nella formulazione originale dell'idea erano sottospecif
 
 | Punto | Decisione | Motivazione |
 |---|---|---|
-| **Soglia di match** | Configurabile dall'host: *maggioranza assoluta* (default, >50% arrotondato per eccesso) o *unanimità*. Calcolata solo sui partecipanti che hanno effettivamente swipato quel titolo, non su tutti gli iscritti alla stanza. | Con 2 persone "più della metà" = 1, che è troppo permissivo; serve arrotondamento esplicito e un denominatore chiaro. |
+| **Soglia di match** | Configurabile dall'host: *maggioranza assoluta* (default: `sì > membri / 2`) o *unanimità* (i sì di tutti i membri). Il denominatore sono tutti i membri della stanza, anche chi non ha ancora votato il titolo: in 4 bastano 3 sì, 2 no. | Contando solo chi ha già votato, il primo sì farebbe subito match. Contando i membri il film vince appena la maggioranza è certa, senza aspettare gli ultimi. |
 | **Deck condiviso** | Generato **una sola volta** alla creazione della stanza (query TMDB con i filtri dell'host), stesso ordine per tutti. Non rigenerato per chi entra in ritardo. | Senza un mazzo condiviso e ordinato, due persone potrebbero non vedere mai lo stesso film nello stesso momento, rendendo il match improbabile. |
 | **Partecipanti in ritardo** | Vedono il deck dal titolo corrente in avanti; i match già scattati restano validi. Il denominatore della soglia si ricalcola includendoli solo per gli swipe successivi al loro ingresso. | Evita di invalidare match già trovati quando qualcuno entra tardi. |
+| **Chi si disconnette** | Resta membro della stanza: conta nella soglia e i suoi voti valgono. Rientrando dallo stesso browser è la stessa persona. | Un calo di rete o uno schermo spento non devono abbassare la soglia e far scattare un match con pochi sì. |
 | **Privacy degli swipe** | I "no" e i "sì" individuali sono privati; solo l'host (opzionale) o nessuno vede chi ha votato cosa. Visibile solo il match aggregato. | Pattern standard nei prodotti esistenti, riduce l'attrito sociale dello swipe. |
-| **Disponibilità streaming** | Filtro obbligatorio in fase di creazione stanza (via watch-provider di TMDB/JustWatch), non opzionale. | Senza, un match può risultare "introvabile" su qualsiasi piattaforma del gruppo — la lamentela più comune nei prodotti simili. |
+| **Disponibilità streaming** | Scelta in fase di creazione stanza (via watch-provider di TMDB/JustWatch, regione Italia): una o più piattaforme, e basta che il film sia su una di queste, oppure «Nessuna preferenza», cioè nessun filtro. | Senza filtro un match può risultare "introvabile" su qualsiasi piattaforma del gruppo — la lamentela più comune nei prodotti simili. |
 | **Film già visti insieme** | Esclusi automaticamente dal deck se già "matchati" in una sessione precedente dello stesso gruppo ricorrente (vedi §4, cronologia). | Specifico per un gruppo fisso settimanale: senza, si ripropongono gli stessi titoli. |
 
 ---
@@ -86,7 +87,7 @@ Tutto gira su Cloudflare, nel piano gratuito (vedi sotto, costo zero):
 - **Worker con Static Assets** (`worker/index.ts`): serve `frontend/` così com'è (single-page application) e risponde a `/api/*`. Niente build: il frontend è JavaScript statico.
 - **`POST /api/rooms`**: valida i filtri (`worker/filtri.ts`), chiama TMDB `discover/movie` una sola volta (`worker/tmdb.ts`), crea una stanza e le consegna config e mazzo. Il limite di creazione è per IP, con il binding Rate Limiting.
 - **Durable Object `Room`** (`worker/room.ts`), una per stanza, con storage SQLite: config, mazzo, voti e match. I client sono collegati via WebSocket con la Hibernation API (`GET /api/rooms/:id/ws`), quindi la stanza dorme quando nessuno vota.
-- **Privacy**: un client riceve i propri voti e i conteggi aggregati per titolo (sì e votanti), mai i voti degli altri. Il match lo calcola solo la stanza, con la stessa regola del frontend (`frontend/shared/match.js`), senza copie.
+- **Privacy**: un client riceve i propri voti e i conteggi aggregati per titolo (sì e votanti), mai i voti degli altri. Il match lo calcola solo la stanza, con la regola unica di `frontend/shared/match.js`.
 - **Identità**: un id casuale per browser, in `localStorage`, senza account.
 - **Cronologia**: resta in `localStorage`, per browser (non condivisa tra browser).
 

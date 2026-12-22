@@ -33,7 +33,9 @@ export class Room extends DurableObject<Env> {
       ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS votes (uid TEXT NOT NULL, movie_id INTEGER NOT NULL, decision TEXT NOT NULL, PRIMARY KEY (uid, movie_id))",
       );
-      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS matches (movie_id INTEGER PRIMARY KEY, si INTEGER NOT NULL, votanti INTEGER NOT NULL)");
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS matches (movie_id INTEGER PRIMARY KEY, si INTEGER NOT NULL, membri INTEGER NOT NULL)");
+      // chi è entrato resta membro anche se si disconnette: un calo di rete non deve abbassare la soglia
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS members (uid TEXT PRIMARY KEY)");
     });
   }
 
@@ -77,6 +79,7 @@ export class Room extends DurableObject<Env> {
         return invia(ws, { tipo: "errore", motivo: "Questa connessione è già entrata con un altro id." });
       }
       ws.serializeAttachment({ uid: dati.uid, nome: dati.nome.trim().slice(0, 24) } satisfies Partecipante);
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO members (uid) VALUES (?)", dati.uid);
       return this.mandaStato(ws);
     }
 
@@ -116,7 +119,7 @@ export class Room extends DurableObject<Env> {
     const tuoi = this.ctx.storage.sql
       .exec<{ movie_id: number; decision: Decisione }>("SELECT movie_id, decision FROM votes WHERE uid = ?", partecipante.uid)
       .toArray();
-    const match = this.ctx.storage.sql.exec<{ movie_id: number; si: number; votanti: number }>("SELECT movie_id, si, votanti FROM matches").toArray();
+    const match = this.ctx.storage.sql.exec<{ movie_id: number; si: number; membri: number }>("SELECT movie_id, si, membri FROM matches").toArray();
     invia(ws, {
       tipo: "stanza",
       mode: configurazione.mode,
@@ -124,7 +127,7 @@ export class Room extends DurableObject<Env> {
       mazzo: configurazione.mazzo,
       partecipanti: this.nomi(),
       conteggi: this.conteggi(),
-      match: match.map((riga) => ({ movieId: riga.movie_id, si: riga.si, votanti: riga.votanti })),
+      match: match.map((riga) => ({ movieId: riga.movie_id, si: riga.si, membri: riga.membri })),
       tuoi: Object.fromEntries(tuoi.map((riga) => [String(riga.movie_id), riga.decision])),
     });
     this.inviaATutti({ tipo: "aggiornamento", partecipanti: this.nomi(), conteggi: this.conteggi() }, ws);
@@ -134,11 +137,12 @@ export class Room extends DurableObject<Env> {
   private provaMatch(movieId: number, modo: Modo): void {
     const giaMatch = this.ctx.storage.sql.exec("SELECT 1 FROM matches WHERE movie_id = ?", movieId).toArray().length > 0;
     if (giaMatch) return;
-    const conteggio = this.conteggi()[String(movieId)] ?? { si: 0, votanti: 0 };
-    if (!isMatch({ modo, si: conteggio.si, votanti: conteggio.votanti })) return;
+    const si = this.conteggi()[String(movieId)]?.si ?? 0;
+    const { membri } = this.ctx.storage.sql.exec<{ membri: number }>("SELECT COUNT(*) AS membri FROM members").one();
+    if (!isMatch({ modo, si, membri })) return;
 
-    this.ctx.storage.sql.exec("INSERT INTO matches (movie_id, si, votanti) VALUES (?, ?, ?)", movieId, conteggio.si, conteggio.votanti);
-    this.inviaATutti({ tipo: "match", movieId, si: conteggio.si, votanti: conteggio.votanti });
+    this.ctx.storage.sql.exec("INSERT INTO matches (movie_id, si, membri) VALUES (?, ?, ?)", movieId, si, membri);
+    this.inviaATutti({ tipo: "match", movieId, si, membri });
   }
 
   /** Quanti sì e quanti votanti ha ogni titolo. È l'unica cosa che si condivide dei voti. */

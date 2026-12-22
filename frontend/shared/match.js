@@ -2,33 +2,32 @@
 // La regola del match, in un solo punto. La usa il Durable Object della stanza
 // (worker/room.ts). Nessun'altra parte del codice deve ricalcolare la soglia per conto suo.
 //
-// La funzione decide SE i sì bastano, dato il numero di persone che contano per quel titolo.
-// CHI conta (tutti i presenti in sala, o solo chi ha già votato) lo decide chi la chiama:
-// vedi la issue #7 (commento del 30 ottobre 2026).
+// Contano tutti i membri della stanza, anche chi non ha ancora votato il titolo (issue #7):
+// il match scatta appena i sì bastano, senza aspettare gli altri.
 (function () {
   "use strict";
 
   /** @typedef {import("../../tipi/modello").Modo} Modo */
 
   /**
-   * Quanti sì servono perché scatti il match, su `votanti` persone che contano per quel titolo.
+   * Quanti sì servono perché scatti il match in una stanza di `membri` persone.
    * Maggioranza assoluta: più della metà (2 su 2, 2 su 3, 3 su 4). Unanimità: tutti.
-   * Senza votanti non c'è soglia raggiungibile.
+   * Senza membri non c'è soglia raggiungibile.
    * @param {Modo} modo
-   * @param {number} votanti
+   * @param {number} membri
    * @returns {number}
    */
-  function sogliaSi(modo, votanti) {
-    if (!Number.isInteger(votanti) || votanti < 1) return Infinity;
-    return modo === "unanimita" ? votanti : Math.floor(votanti / 2) + 1;
+  function sogliaSi(modo, membri) {
+    if (!Number.isInteger(membri) || membri < 1) return Infinity;
+    return modo === "unanimita" ? membri : Math.floor(membri / 2) + 1;
   }
 
   /**
-   * @param {{ modo: Modo, si: number, votanti: number }} voto
+   * @param {{ modo: Modo, si: number, membri: number }} voto
    * @returns {boolean}
    */
-  function isMatch({ modo, si, votanti }) {
-    return si >= sogliaSi(modo, votanti);
+  function isMatch({ modo, si, membri }) {
+    return si >= sogliaSi(modo, membri);
   }
 
   const api = { sogliaSi, isMatch };

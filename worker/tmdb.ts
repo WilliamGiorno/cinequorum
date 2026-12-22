@@ -9,6 +9,14 @@ export const GENERI_TMDB: Record<string, number> = {
   animazione: 16,
 };
 
+/** Piattaforme dei filtri (vedi PROVIDERS in frontend/app.js) con l'id TMDB in Italia. */
+export const PROVIDER_TMDB: Record<string, number> = {
+  Netflix: 8,
+  "Prime Video": 119,
+  "Disney+": 337,
+  NOW: 39,
+};
+
 const TAG_PER_GENERE_TMDB = Object.fromEntries(Object.entries(GENERI_TMDB).map(([tag, id]) => [id, tag]));
 
 /** Il fallimento di una chiamata a TMDB: la stanza non si crea, il mazzo non è stato generato. */
@@ -19,7 +27,7 @@ export class ErroreTmdb extends Error {}
  * I titoli già visti insieme (`esclusi`) si tolgono prima del taglio a 20.
  */
 export async function cercaMazzo(
-  filtri: Pick<FiltriStanza, "genres" | "yearFrom" | "yearTo">,
+  filtri: Pick<FiltriStanza, "genres" | "providers" | "yearFrom" | "yearTo">,
   esclusi: number[],
   apiKey: string,
   baseUrl: string,
@@ -34,6 +42,11 @@ export async function cercaMazzo(
     include_adult: "false",
   });
   if (idGeneri.length > 0) parametri.set("with_genres", idGeneri.join(","));
+  if (filtri.providers.length > 0) {
+    // "|" vuol dire OR: basta che il film sia su una delle piattaforme scelte
+    parametri.set("with_watch_providers", filtri.providers.map((nome) => PROVIDER_TMDB[nome]).join("|"));
+    parametri.set("watch_region", "IT");
+  }
 
   let corpo: TmdbDiscover;
   try {

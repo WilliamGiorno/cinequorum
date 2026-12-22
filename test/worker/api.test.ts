@@ -49,6 +49,25 @@ describe("creazione stanza", () => {
     expect(urlChiamato.searchParams.get("primary_release_date.gte")).toBe("1970-01-01");
   });
 
+  it("creaRoomConPiattaformeFiltraPerUnaQualsiasiInItalia", async () => {
+    const fetchSpy = simulaTmdb();
+    const providers = ["Netflix", "Prime Video", "Disney+", "NOW"];
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, providers }, "198.51.100.17"));
+    expect(risposta.status).toBe(201);
+    const { searchParams } = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(searchParams.get("with_watch_providers")).toBe("8|119|337|39");
+    expect(searchParams.get("watch_region")).toBe("IT");
+  });
+
+  it("creaRoomSenzaPreferenzaNonFiltraPerPiattaforma", async () => {
+    const fetchSpy = simulaTmdb();
+    const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, providers: [] }, "198.51.100.18"));
+    expect(risposta.status).toBe(201);
+    const { searchParams } = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(searchParams.has("with_watch_providers")).toBe(false);
+    expect(searchParams.has("watch_region")).toBe(false);
+  });
+
   it("creaRoomEscludeITitoliGiaVisti", async () => {
     simulaTmdb();
     const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, exclude: [101] }, "198.51.100.11"));
@@ -115,6 +134,7 @@ describe("validazione dei filtri", () => {
     ["corpo che non è un oggetto", []],
     ["genere sconosciuto", { ...FILTRI_VALIDI, genres: ["horror"] }],
     ["genere che è una proprietà di Object", { ...FILTRI_VALIDI, genres: ["constructor"] }],
+    ["servizio che è una proprietà di Object", { ...FILTRI_VALIDI, providers: ["constructor"] }],
     ["servizio sconosciuto", { ...FILTRI_VALIDI, providers: ["Pluto"] }],
     ["anno fuori intervallo", { ...FILTRI_VALIDI, yearTo: 1800 }],
     ["anno iniziale dopo il finale", { ...FILTRI_VALIDI, yearFrom: 2020, yearTo: 2000 }],

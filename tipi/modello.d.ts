@@ -1,7 +1,7 @@
 // Il modello dati di CineQuorum, condiviso tra frontend e Worker (README §6).
 // Solo tipi: questo file non finisce né nel browser né nel deploy.
 
-/** Come si decide un match: più della metà dei votanti, oppure tutti. */
+/** Come si decide un match: i sì di più della metà dei membri della stanza, oppure di tutti. */
 export type Modo = "maggioranza" | "unanimita";
 
 /** Il voto su un titolo. "rented" è sì, "passed" è no (il veto è un no). */
@@ -46,11 +46,11 @@ export interface Conteggio {
   votanti: number;
 }
 
-/** Un match: il titolo ha raggiunto la soglia. */
+/** Un match: il titolo ha raggiunto la soglia, con `si` voti a favore su `membri` persone nella stanza. */
 export interface Match {
   movieId: number;
   si: number;
-  votanti: number;
+  membri: number;
 }
 
 /** Messaggi dal client alla stanza (WebSocket). */
@@ -72,5 +72,5 @@ export type MessaggioServer =
       tuoi: Record<string, Decisione>;
     }
   | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio> }
-  | { tipo: "match"; movieId: number; si: number; votanti: number }
+  | { tipo: "match"; movieId: number; si: number; membri: number }
   | { tipo: "errore"; motivo: string };
