@@ -45,6 +45,7 @@ test("due giocatori votano lo stesso film e arrivano al match insieme", async ({
   for (const { pagina } of [host, ospite]) {
     await expect(pagina.locator("#p-titolo")).toHaveText("Alien");
     await expect(pagina.locator("#p-voti")).toHaveText("2 sì su 2. Tutti d'accordo.");
+    await expect(pagina.locator("#p-dove")).toHaveText("Su Netflix o Prime Video");
     await pagina.getByRole("button", { name: "Continua a votare" }).click();
     await expect(titolo(pagina, "Il Grande Lebowski")).toBeVisible();
     await pagina.getByRole("button", { name: /In programma/ }).click();
@@ -57,12 +58,75 @@ test("due giocatori votano lo stesso film e arrivano al match insieme", async ({
   await vota(ospite.pagina, "Sì");
   await host.pagina.getByRole("button", { name: "Guardiamo questo" }).click();
   await expect(host.pagina.locator("#summary-list li")).toHaveText([/Il Grande Lebowski/, /Alien/]);
-  await expect(host.pagina.getByRole("link", { name: "Dove vederlo: Il Grande Lebowski" })).toHaveAttribute("href", /\/movie\/301\/watch/);
+  await expect(host.pagina.getByRole("link", { name: "Dove vederlo, Il Grande Lebowski: A pagamento su Apple TV o Amazon" })).toHaveAttribute("href", /\/movie\/301\/watch/);
+  await expect(host.pagina.locator("#view-summary .fonte")).toBeVisible();
 
   // agli altri arrivano solo i conteggi: mai l'identità né la decisione di un altro
   expect(ospite.ricevuti.join()).not.toContain(await uid(host.pagina));
   expect(ospite.ricevuti.join()).not.toMatch(/rented|passed|vetoed/);
   expect([...host.errori, ...ospite.errori]).toEqual([]);
+  await chiudi(host, ospite);
+});
+
+test("da soli si vota ma non si decide: i voti contano quando entra qualcuno", async ({ browser }) => {
+  const host = await apriGiocatore(browser);
+  const ospite = await apriGiocatore(browser);
+  const link = await creaStanza(host);
+  await host.pagina.getByRole("button", { name: "Inizia a votare" }).click();
+  for (let i = 0; i < 6; i++) await vota(host.pagina, "Sì");
+  await expect(host.pagina.getByRole("heading", { name: "Hai finito il mazzo" })).toBeVisible();
+  await expect(host.pagina.getByText("serve almeno un'altra persona")).toBeVisible();
+  await expect(host.pagina.locator("#zona-fine").getByRole("button", { name: "Invita il gruppo" })).toBeVisible();
+  await expect(host.pagina.locator("#apri-programma"), "nessun film in programma").toBeHidden();
+
+  await entra(ospite, link, "Giulia");
+  await expect(host.pagina.getByText("Manca ancora 1 persona a finire.")).toBeVisible();
+  await vota(ospite.pagina, "Sì");
+  await expect(ospite.pagina.locator("#p-voti")).toHaveText("2 sì su 2. Tutti d'accordo.");
+  await expect(host.pagina.getByRole("button", { name: "Vedi il riepilogo" }).first()).toBeVisible();
+  expect([...host.errori, ...ospite.errori]).toEqual([]);
+  await chiudi(host, ospite);
+});
+
+test("«Guardiamo questo» chiude la serata per tutti, «Torna in sala» la riapre", async ({ browser }) => {
+  const { host, ospite, rete } = await salaPerDue(browser, { viewport: { width: 390, height: 844 } });
+  const stasera = (pagina) => expect(pagina.getByRole("heading", { name: "Stasera si guarda", exact: true })).toBeVisible();
+  for (const voto of ["Alien", "Il Grande Lebowski"]) {
+    for (const { pagina } of [host, ospite]) {
+      await expect(titolo(pagina, voto)).toBeVisible();
+      await vota(pagina, "Sì");
+    }
+    for (const { pagina } of [host, ospite]) await pagina.getByRole("button", { name: "Continua a votare" }).click();
+  }
+
+  // Giulia conferma dal biglietto mentre Marco sta votando
+  await ospite.pagina.getByRole("button", { name: /In programma/ }).click();
+  await ospite.pagina.getByRole("button", { name: "Guardiamo questo: Alien" }).click();
+  for (const { pagina } of [host, ospite]) {
+    await stasera(pagina);
+    await expect(pagina.locator("#summary-list li")).toHaveText([/Alien/, /Il Grande Lebowski/]);
+  }
+  await expect(host.pagina.locator("#summary-chi")).toHaveText("Confermato da Giulia, per tutti.");
+  await expect(ospite.pagina.locator("#summary-chi")).toHaveText("Confermato da te, per tutti.");
+
+  // Marco ci ripensa: Giulia resta sul riepilogo, ma sa che la scelta è riaperta
+  await host.pagina.getByRole("button", { name: "Torna in sala" }).click();
+  await expect(titolo(host.pagina, "Whiplash")).toBeVisible();
+  await expect(ospite.pagina.getByRole("heading", { name: "In programma", exact: true })).toBeVisible();
+  await expect(ospite.pagina.getByText("La scelta è riaperta")).toBeVisible();
+
+  // Marco perde la rete proprio quando Giulia sceglie l'altro film: lo trova al rientro
+  rete.giu = true;
+  rete.cadi();
+  await expect(host.pagina.getByText("Connessione persa")).toBeVisible();
+  await ospite.pagina.getByRole("button", { name: "Guardiamo questo: Il Grande Lebowski" }).click();
+  await stasera(ospite.pagina);
+  rete.giu = false;
+  await stasera(host.pagina);
+  await expect(host.pagina.locator("#summary-list li")).toHaveText([/Il Grande Lebowski/, /Alien/]);
+  await host.pagina.goBack();
+  await expect(host.pagina.getByRole("heading", { name: "Stasera si guarda", exact: true }), "Indietro non riapre la sala a tutti").toBeVisible();
+  expect([...host.errori.filter((e) => !/WebSocket/.test(e)), ...ospite.errori]).toEqual([]);
   await chiudi(host, ospite);
 });
 

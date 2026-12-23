@@ -80,6 +80,12 @@ export interface Match {
   membri: number;
 }
 
+/** La serata è chiusa: qualcuno ha confermato il film, per tutti. `da` è il nome di chi l'ha fatto. */
+export interface Serata {
+  movieId: number;
+  da: string;
+}
+
 /** Messaggi dal client alla stanza (WebSocket). */
 export type MessaggioClient =
   | { tipo: "join"; uid: string; nome: string }
@@ -88,7 +94,11 @@ export type MessaggioClient =
   /** Ritira i propri voti, tranne i veti e i film già vinti: il mazzo si rivota. */
   | { tipo: "rimescola" }
   | { tipo: "scelta"; movieId: number }
-  | { tipo: "procedi" };
+  | { tipo: "procedi" }
+  /** «Guardiamo questo»: vale la prima, e chiude la serata per tutti. */
+  | { tipo: "conferma"; movieId: number }
+  /** «Torna in sala» a serata chiusa: si riapre per tutti, se il film confermato è ancora quello. */
+  | { tipo: "riapri"; movieId: number };
 
 /** Messaggi dalla stanza al client (WebSocket). */
 export type MessaggioServer =
@@ -103,7 +113,8 @@ export type MessaggioServer =
       /** I voti di questo client soltanto: mai quelli degli altri. */
       tuoi: Record<string, Decisione>;
       spareggio: StatoSpareggio | null;
+      serata: Serata | null;
     }
-  | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio>; spareggio: StatoSpareggio | null }
+  | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio>; spareggio: StatoSpareggio | null; serata: Serata | null }
   | { tipo: "match"; movieId: number; si: number; membri: number }
   | { tipo: "errore"; motivo: string };

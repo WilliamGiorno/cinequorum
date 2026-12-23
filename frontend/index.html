@@ -283,7 +283,7 @@
           <p class="fonte">Dove si vedono in Italia: dati JustWatch.</p>
           <p class="matrice"><span>Sala <strong data-codice-sala>—</strong></span><span data-oggi></span></p>
         </div>
-        <button class="btn btn-primario btn-largo" id="btn-end-session">Chiudi la serata</button>
+        <button class="btn btn-secondario btn-largo" id="btn-end-session">Vedi il riepilogo</button>
       </aside>
     </div>
   </main>
@@ -297,7 +297,8 @@
     </header>
 
     <section class="pagina">
-      <h1 id="summary-titolo">Stasera si guarda</h1>
+      <h1 id="summary-titolo" tabindex="-1">Stasera si guarda</h1>
+      <p class="lede" id="summary-chi"></p>
 
       <div class="biglietto biglietto-grande">
         <ul class="elenco" id="summary-list"></ul>
@@ -310,6 +311,7 @@
         <button class="btn btn-secondario" id="btn-back-to-room">Torna in sala</button>
         <button class="link" id="btn-summary-to-history">Le vostre serate</button>
       </div>
+      <p class="modulo-nota" id="summary-nota">Tornando in sala la scelta si riapre per tutti.</p>
 
       <details class="crediti">
         <summary>Crediti</summary>

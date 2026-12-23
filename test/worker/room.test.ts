@@ -578,3 +578,85 @@ describe("spareggio a mazzo finito", () => {
     expect(spareggio(annaTornata)).toEqual({ fase: "deciso", vincitore: 201, sorteggio: false });
   });
 });
+
+describe("la serata si chiude per tutti", () => {
+  type Serata = { movieId: number; da: string } | null;
+  const serata = (client: Client) => client.messaggi.filter((m) => "serata" in m).at(-1)?.serata as Serata;
+  const attendiSerata = (client: Client, attesa: Serata) => vi.waitFor(() => expect(serata(client)).toEqual(attesa));
+
+  /** Due persone con due film in programma. */
+  async function dueFilmInProgramma() {
+    const roomId = await creaStanza();
+    const [anna, bruno] = await faiEntrare(roomId, 2);
+    for (const film of [201, 202]) {
+      await vota(anna, "rented", 1, film);
+      await vota(bruno, "rented", 2, film);
+    }
+    return { roomId, anna, bruno };
+  }
+
+  it("unaConfermaArrivaATuttiEAChiSiRicollegaColNomeDiChiHaScelto", async () => {
+    const { roomId, anna, bruno } = await dueFilmInProgramma();
+    anna.invia({ tipo: "conferma", movieId: 202 });
+    await attendiSerata(anna, { movieId: 202, da: "Membro 0" });
+    await attendiSerata(bruno, { movieId: 202, da: "Membro 0" });
+
+    bruno.chiudi();
+    const [rientrato, nuovo] = await faiEntrare(roomId, 2, 1);
+    expect(serata(rientrato)).toEqual({ movieId: 202, da: "Membro 0" });
+    expect(serata(nuovo), "anche chi entra dopo").toEqual({ movieId: 202, da: "Membro 0" });
+    expect(JSON.stringify(nuovo.messaggi), "il nome sì, l'id no").not.toContain("uid-membro");
+  });
+
+  it("diDueConfermeQuasiInsiemeValeLaPrima", async () => {
+    const { anna, bruno } = await dueFilmInProgramma();
+    anna.invia({ tipo: "conferma", movieId: 201 });
+    bruno.invia({ tipo: "conferma", movieId: 202 });
+    await vi.waitFor(() => expect(bruno.messaggi.filter((m) => m.serata)).toHaveLength(2));
+    const [vincente] = bruno.messaggi.filter((m) => m.serata).map((m) => m.serata as Serata);
+    await attendiSerata(anna, vincente);
+    await attendiSerata(bruno, vincente);
+    expect([{ movieId: 201, da: "Membro 0" }, { movieId: 202, da: "Membro 1" }]).toContainEqual(vincente);
+  });
+
+  it("riaprireValePerTuttiMaNonToccaUnaConfermaPiuRecente", async () => {
+    const { anna, bruno } = await dueFilmInProgramma();
+    anna.invia({ tipo: "conferma", movieId: 201 });
+    await attendiSerata(bruno, { movieId: 201, da: "Membro 0" });
+    bruno.invia({ tipo: "riapri", movieId: 201 });
+    await attendiSerata(anna, null);
+    bruno.invia({ tipo: "conferma", movieId: 202 });
+    await attendiSerata(anna, { movieId: 202, da: "Membro 1" });
+    const da = anna.messaggi.length;
+    anna.invia({ tipo: "riapri", movieId: 201 }); // un tocco vecchio
+    expect((await anna.attendiTipo("aggiornamento", da)).serata).toEqual({ movieId: 202, da: "Membro 1" });
+  });
+
+  it("siConfermaSoloUnFilmInProgrammaEASerataChiusaNonSiVota", async () => {
+    const roomId = await creaStanza();
+    const [anna, bruno] = await faiEntrare(roomId, 2);
+    await vota(anna, "rented", 1);
+    await vota(bruno, "rented", 2);
+    anna.invia({ tipo: "conferma", movieId: 202 });
+    expect((await anna.attendiTipo("errore")).motivo).toBe("Questo film non è in programma.");
+    expect(serata(bruno)).toBeNull();
+
+    anna.invia({ tipo: "conferma", movieId: 201 });
+    await attendiSerata(bruno, { movieId: 201, da: "Membro 0" });
+    bruno.invia({ tipo: "swipe", movieId: 202, decisione: "rented" });
+    bruno.chiudi();
+    const [rientrato] = await faiEntrare(roomId, 1, 1);
+    expect((await rientrato.attendiTipo("stanza")).tuoi, "il voto a serata chiusa non conta").toEqual({ "201": "rented" });
+  });
+
+  it("siConfermaAncheIlFilmDelloSpareggio", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    await vota(anna, "rented", 1);
+    await vota(anna, "passed", 1, 202);
+    await vota(bruno, "passed", 2);
+    await vota(bruno, "passed", 2, 202);
+    await vi.waitFor(() => expect(anna.messaggi.at(-1)?.spareggio).toMatchObject({ fase: "deciso", vincitore: 201 }));
+    bruno.invia({ tipo: "conferma", movieId: 201 });
+    await attendiSerata(anna, { movieId: 201, da: "Membro 1" });
+  });
+});

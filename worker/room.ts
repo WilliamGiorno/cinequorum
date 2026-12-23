@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { isMatch } from "../frontend/shared/match.js";
-import type { Conteggio, Decisione, FilmTmdb, FiltriStanza, MessaggioClient, MessaggioServer, Modo, StatoSpareggio } from "../tipi/modello";
+import type { Conteggio, Decisione, FilmTmdb, FiltriStanza, MessaggioClient, MessaggioServer, Modo, Serata, StatoSpareggio } from "../tipi/modello";
 import { decidiVincitore, scegliFinalisti } from "./spareggio";
 
 /** Quello che la stanza tiene di una creazione: config e mazzo, scritti una volta sola. */
@@ -113,6 +113,19 @@ export class Room extends DurableObject<Env> {
     if (!partecipante) return invia(ws, { tipo: "errore", motivo: "Entra in sala prima di votare." });
     const configurazione = await this.ctx.storage.get<ConfigurazioneStanza>("config");
     if (!configurazione) return;
+    const serata = this.serata();
+    if (dati.tipo === "conferma") {
+      if (!this.haVinto(dati.movieId)) return invia(ws, { tipo: "errore", motivo: "Questo film non è in programma." });
+      // due conferme quasi insieme: vale la prima, e chi arriva dopo riceve quella
+      if (!serata) this.ctx.storage.kv.put("serata", { movieId: dati.movieId, da: partecipante.nome } satisfies Serata);
+      return this.aggiornaTutti();
+    }
+    if (dati.tipo === "riapri") {
+      // intanto qualcuno può aver confermato un altro film: quello non si tocca
+      if (serata?.movieId === dati.movieId) this.ctx.storage.kv.delete("serata");
+      return this.aggiornaTutti();
+    }
+    if (serata) return; // a serata chiusa non si vota: prima si riapre
     if (dati.tipo === "procedi") {
       this.avanzaSpareggio(configurazione.mazzo, true);
       return this.aggiornaTutti();
@@ -208,6 +221,7 @@ export class Room extends DurableObject<Env> {
       match: match.map((riga) => ({ movieId: riga.movie_id, si: riga.si, membri: riga.membri })),
       tuoi: Object.fromEntries(tuoi.map((riga) => [String(riga.movie_id), riga.decision])),
       spareggio: this.statoSpareggio(configurazione.mazzo)?.(partecipante.uid) ?? null,
+      serata: this.serata(),
     });
     this.aggiornaTutti(ws);
   }
@@ -273,6 +287,19 @@ export class Room extends DurableObject<Env> {
     return scegliFinalisti(mazzo, voti);
   }
 
+  /** Il film confermato per stasera, o null finché la sala è aperta. */
+  private serata(): Serata | null {
+    return this.ctx.storage.kv.get<Serata>("serata") ?? null;
+  }
+
+  /** Il film è in programma: per un match, o per lo spareggio. */
+  private haVinto(movieId: number): boolean {
+    return (
+      this.ctx.storage.kv.get<Spareggio>("spareggio")?.esito?.vincitore === movieId ||
+      this.ctx.storage.sql.exec("SELECT 1 FROM matches WHERE movie_id = ?", movieId).toArray().length > 0
+    );
+  }
+
   /** Quante persone sono entrate, anche se poi sono uscite. */
   private membri(): number {
     return this.ctx.storage.sql.exec<{ membri: number }>("SELECT COUNT(*) AS membri FROM members").one().membri;
@@ -305,10 +332,11 @@ export class Room extends DurableObject<Env> {
     const conteggi = this.conteggi();
     const mazzo = this.ctx.storage.kv.get<ConfigurazioneStanza>("config")?.mazzo ?? [];
     const spareggio = this.statoSpareggio(mazzo, uscente);
+    const serata = this.serata();
     for (const socket of this.ctx.getWebSockets()) {
       const partecipante = socket.deserializeAttachment() as Partecipante | null;
       if (socket !== escludi && partecipante) {
-        invia(socket, { tipo: "aggiornamento", partecipanti, conteggi, spareggio: spareggio?.(partecipante.uid) ?? null });
+        invia(socket, { tipo: "aggiornamento", partecipanti, conteggi, spareggio: spareggio?.(partecipante.uid) ?? null, serata });
       }
     }
   }
@@ -363,7 +391,9 @@ function leggiMessaggio(messaggio: string | ArrayBuffer): MessaggioClient | null
   }
   if (dati.tipo === "scelta" && typeof dati.movieId === "number") return { tipo: "scelta", movieId: dati.movieId };
   if (dati.tipo === "procedi" || dati.tipo === "rimescola") return { tipo: dati.tipo };
-  if (dati.tipo === "annulla" && typeof dati.movieId === "number") return { tipo: "annulla", movieId: dati.movieId };
+  if ((dati.tipo === "annulla" || dati.tipo === "conferma" || dati.tipo === "riapri") && typeof dati.movieId === "number") {
+    return { tipo: dati.tipo, movieId: dati.movieId };
+  }
   return null;
 }
 

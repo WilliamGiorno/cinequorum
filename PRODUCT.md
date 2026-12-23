@@ -21,7 +21,7 @@ Far uscire un film da un gruppo che non sa scegliere. Riesce quando in pochi min
 
 ## Positioning
 
-Il voto è segreto: nessuno vede mai chi ha detto no. Il match scatta appena la maggioranza della sala è d'accordo, senza aspettare gli altri; se il mazzo finisce senza match, decide uno spareggio.
+Il voto è segreto: nessuno vede mai chi ha detto no. Il match scatta appena la maggioranza della sala è d'accordo, senza aspettare gli altri, ma servono almeno due persone; se il mazzo finisce senza match, decide uno spareggio.
 
 ## Operating Context
 
@@ -29,7 +29,7 @@ Il voto è segreto: nessuno vede mai chi ha detto no. Il match scatta appena la 
 2. Si manda il link al gruppo.
 3. Gli altri scrivono solo il nome ed entrano.
 4. Tutti votano sì o no sugli stessi 20 film, con un veto e un «riavvolgi».
-5. Al match si spengono le luci e il film resta sullo schermo.
+5. Al match si spengono le luci e il film resta sullo schermo, con la piattaforma su cui si vede. «Guardiamo questo» lo conferma per tutti.
 6. A fine mazzo: riepilogo, oppure spareggio se nessun film ha vinto.
 
 ## Capabilities and Constraints
