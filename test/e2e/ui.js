@@ -5,8 +5,9 @@ const byte = () => Math.floor(Math.random() * 256);
 const RISORSE_ESTERNE = /fonts\.(googleapis|gstatic)\.com|image\.tmdb\.org/; // dipendono dalla rete, non dall'app
 
 /** @param {import("@playwright/test").Browser} browser */
-async function apriGiocatore(browser, opzioni = {}) {
+async function apriGiocatore(browser, { sigla = false, ...opzioni } = {}) {
   const contesto = await browser.newContext({ reducedMotion: "reduce", ...opzioni });
+  if (!sigla) await contesto.addInitScript(() => sessionStorage.setItem("cinequorum_sigla", "1")); // la sigla ha il suo test
   const pagina = await contesto.newPage();
   const giocatore = { contesto, pagina, ricevuti: [], errori: [] };
   pagina.on("websocket", (ws) => ws.on("framereceived", (evento) => giocatore.ricevuti.push(String(evento.payload))));
@@ -18,14 +19,15 @@ async function apriGiocatore(browser, opzioni = {}) {
 }
 
 /** Home → crea stanza → sala. Ritorna il link di invito. */
-async function creaStanza({ pagina }) {
+async function creaStanza({ pagina }, { ricarica = true } = {}) {
   // in locale ogni stanza arriva da un indirizzo diverso: il limite di 5 al minuto resta salvato tra un giro e l'altro
   await pagina.route("**/api/rooms", (rotta) => rotta.continue({ headers: { ...rotta.request().headers(), "cf-connecting-ip": `10.${byte()}.${byte()}.${byte()}` } }));
-  await pagina.goto("/");
+  if (ricarica) await pagina.goto("/");
   await pagina.getByRole("button", { name: "Apri una stanza" }).click();
   await pagina.getByRole("button", { name: "Apri la stanza" }).click();
-  await expect(titolo(pagina)).toBeVisible();
-  return pagina.getByLabel("Link di invito alla stanza").inputValue();
+  await expect(pagina.getByRole("heading", { name: "La sala è aperta" })).toBeVisible(); // prima si invita, poi si vota
+  await expect(poltrone(pagina)).toHaveCount(1);
+  return pagina.url();
 }
 
 async function entra({ pagina }, link, nome) {
