@@ -49,6 +49,8 @@ export interface FilmMazzo extends FilmTmdb {
  * Non dice mai chi ha scelto cosa né quanti sì ha un film.
  */
 export type StatoSpareggio =
+  /** È entrata una persona sola: i suoi voti restano, ma non si decide niente finché non arriva qualcun altro. */
+  | { fase: "solo" }
   /** Qualcuno deve finire il mazzo, o scegliere. `procedibile`: mancano solo persone uscite, si può andare avanti senza. */
   | { fase: "attesa"; mancano: number; procedibile: boolean }
   | { fase: "scelta"; mancano: number; procedibile: boolean; film: number[]; tua: number | null }

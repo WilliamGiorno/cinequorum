@@ -24,6 +24,7 @@ interface Spareggio {
 }
 
 const LIMITE_MESSAGGIO = 2048;
+const MIN_MEMBRI = 2; // da soli non si decide: niente match né spareggio
 const MAX_MEMBRI = 20;
 const MAX_CONNESSIONI = 40; // qualche scheda in più a testa
 const MAX_MESSAGGI = 60; // per connessione, ogni FINESTRA_MS: nessuno vota così in fretta
@@ -222,7 +223,7 @@ export class Room extends DurableObject<Env> {
       )
       .one();
     if (veti > 0) return;
-    const { membri } = this.ctx.storage.sql.exec<{ membri: number }>("SELECT COUNT(*) AS membri FROM members").one();
+    const membri = this.membri();
     if (!isMatch({ modo, si, membri })) return;
 
     this.ctx.storage.sql.exec("INSERT INTO matches (movie_id, si, membri) VALUES (?, ?, ?)", movieId, si, membri);
@@ -249,7 +250,7 @@ export class Room extends DurableObject<Env> {
    */
   private avanzaSpareggio(mazzo: FilmTmdb[], senzaChiEUscito = false): void {
     let spareggio = this.ctx.storage.kv.get<Spareggio>("spareggio");
-    if (spareggio?.esito || this.haMatch()) return;
+    if (spareggio?.esito || this.haMatch() || this.membri() < MIN_MEMBRI) return;
     const { mancano, procedibile } = this.chiManca(mazzo.length, spareggio);
     if (mancano > 0 && !(senzaChiEUscito && procedibile)) return;
 
@@ -272,6 +273,11 @@ export class Room extends DurableObject<Env> {
     return scegliFinalisti(mazzo, voti);
   }
 
+  /** Quante persone sono entrate, anche se poi sono uscite. */
+  private membri(): number {
+    return this.ctx.storage.sql.exec<{ membri: number }>("SELECT COUNT(*) AS membri FROM members").one().membri;
+  }
+
   private haMatch(): boolean {
     return this.ctx.storage.sql.exec("SELECT 1 FROM matches LIMIT 1").toArray().length > 0;
   }
@@ -284,6 +290,7 @@ export class Room extends DurableObject<Env> {
       return () => ({ fase: "deciso", ...esito });
     }
     if (this.haMatch()) return null;
+    if (this.membri() < MIN_MEMBRI) return () => ({ fase: "solo" });
     const manca = this.chiManca(mazzo.length, spareggio, escludi);
     if (spareggio) return (uid) => ({ fase: "scelta", ...manca, film: spareggio.film, tua: spareggio.scelte[uid] ?? null });
     // se manca solo chi è uscito e non c'è un film in gara, andare avanti senza non servirebbe

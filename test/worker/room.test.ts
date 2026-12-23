@@ -326,6 +326,26 @@ describe("stanza in tempo reale", () => {
   });
 });
 
+describe("da soli non si decide", () => {
+  const ultimoSpareggio = (client: Client) => client.messaggi.filter((m) => "spareggio" in m).at(-1)?.spareggio;
+
+  it.each(["maggioranza", "unanimita"])("iVotiDiChiEDaSoloContanoQuandoEntraLaSeconda (%s)", async (mode) => {
+    const roomId = await creaStanza(mode);
+    const [anna] = await faiEntrare(roomId, 1);
+    await vota(anna, "rented", 1);
+    await vota(anna, "passed", 1, 202);
+    expect(haMatch(anna), "un sì su una persona").toBe(false);
+    expect(ultimoSpareggio(anna), "a mazzo finito non parte neanche lo spareggio").toEqual({ fase: "solo" });
+    anna.invia({ tipo: "procedi" });
+
+    const [bruno] = await faiEntrare(roomId, 1, 1);
+    await vi.waitFor(() => expect(ultimoSpareggio(anna)).toEqual({ fase: "attesa", mancano: 1, procedibile: false }));
+    expect(haMatch(anna), "entrare non basta: serve il suo sì").toBe(false);
+    await vota(bruno, "rented", 2);
+    expect(await anna.attendiTipo("match")).toEqual({ tipo: "match", movieId: 201, si: 2, membri: 2 });
+  });
+});
+
 describe("soglia sui membri della stanza", () => {
   it("in4IlMatchScattaAlTerzoSiSenzaAspettareIlQuarto", async () => {
     const membri = await faiEntrare(await creaStanza("maggioranza"), 4);

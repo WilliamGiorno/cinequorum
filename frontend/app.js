@@ -1086,17 +1086,19 @@ function mostraFine() {
   const hasMatches = state.matches.length > 0;
   const { spareggio } = state;
   const aspetta = spareggio?.fase === "attesa" ? spareggio : null; // gli altri stanno ancora votando: non è finita per tutti
+  const daSolo = spareggio?.fase === "solo";
   const testo = hasMatches ? (state.matches.length > 1 ? "Avete più di un film in programma: scegliete quello di stasera." : "Il film di stasera c'è.")
+    : daSolo ? "I tuoi voti sono salvati. Per un match serve almeno un'altra persona."
     : aspetta ? "Se nessun film fa match, si va allo spareggio."
     : `Avete visto tutti i film, e nessun match è scattato.${spareggio?.fase === "niente" ? " Rimescolate, o aprite una stanza con altri filtri." : ""}`;
   const daRimescolare = CQMazzo.rimescolabili(state.deck, state.matches).length > 0;
   const fine = $("#fine");
   fine.innerHTML = `
     ${hasMatches ? `<div class="fine-locandine">${state.matches.slice(0, 3).map((m) => `<span class="foto" style="${stileFoto(m)}">${formaDi(m)}</span>`).join("")}</div>` : ""}
-    <h2>${aspetta ? "Hai finito il mazzo" : "Fine del mazzo"}</h2>
+    <h2>${aspetta || daSolo ? "Hai finito il mazzo" : "Fine del mazzo"}</h2>
     ${aspetta ? `<p class="fine-chi">${chiManca("finire", aspetta.mancano, aspetta.procedibile)}</p>` : ""}
     <p>${testo}</p>`;
-  const principale = hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : aspetta?.procedibile ? PROCEDI : "";
+  const principale = hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : aspetta?.procedibile ? PROCEDI : daSolo ? `<button class="btn btn-primario" id="btn-invita-fine">Invita il gruppo</button>` : "";
   const zona = $("#zona-fine");
   zona.innerHTML = `
     ${principale}
@@ -1104,6 +1106,7 @@ function mostraFine() {
     ${$pulsante("#btn-rewind").disabled ? "" : `<button class="link" id="btn-ripensaci">Annulla l'ultimo voto</button>`}`;
   zona.hidden = false;
   zona.querySelector("#btn-ripensaci")?.addEventListener("click", riavvolgi);
+  zona.querySelector("#btn-invita-fine")?.addEventListener("click", invita);
   if (daRimescolare) $("#btn-new-deck").addEventListener("click", openNewDeck);
   if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
   const primaVolta = fine.hidden;
@@ -1298,7 +1301,8 @@ async function condividi(cosa, copiato) {
   }
 }
 
-$$("[data-invita]").forEach((b) => b.addEventListener("click", () => condividi({ url: linkInvito() }, "Link copiato: mandalo al gruppo.")));
+const invita = () => condividi({ url: linkInvito() }, "Link copiato: mandalo al gruppo.");
+$$("[data-invita]").forEach((b) => b.addEventListener("click", invita));
 $("#btn-condividi").addEventListener("click", () => {
   const [scelto, ...altri] = perVoti();
   condividi({ text: `Stasera si guarda ${scelto.title}${dove()}.${altri.length ? ` In lista anche: ${altri.map((m) => m.title).join(", ")}.` : ""} Dove vederlo:`, url: linkDove(scelto) }, "Copiato: incollalo nel gruppo.");
