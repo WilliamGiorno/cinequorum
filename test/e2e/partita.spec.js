@@ -1,5 +1,5 @@
 const { expect, test } = require("@playwright/test");
-const { apriGiocatore, creaStanza, entra, titolo, poltrone, vota, uid } = require("./ui.js");
+const { apriGiocatore, creaStanza, entra, titolo, poltrone, vota, uid, nome } = require("./ui.js");
 
 /** Due giocatori isolati nella stessa sala: chi crea la stanza e chi entra dal link. */
 async function salaPerDue(browser, opzioniOspite, opzioniHost) {
@@ -44,7 +44,7 @@ test("due giocatori votano lo stesso film e arrivano al match insieme", async ({
   await vota(ospite.pagina, "Sì");
   for (const { pagina } of [host, ospite]) {
     await expect(pagina.locator("#p-titolo")).toHaveText("Alien");
-    await expect(pagina.locator("#p-voti")).toHaveText("2 sì su 2. Maggioranza raggiunta.");
+    await expect(pagina.locator("#p-voti")).toHaveText("2 sì su 2. Tutti d'accordo.");
     await pagina.getByRole("button", { name: "Continua a votare" }).click();
     await expect(titolo(pagina, "Il Grande Lebowski")).toBeVisible();
     await pagina.getByRole("button", { name: /In programma/ }).click();
@@ -57,6 +57,7 @@ test("due giocatori votano lo stesso film e arrivano al match insieme", async ({
   await vota(ospite.pagina, "Sì");
   await host.pagina.getByRole("button", { name: "Guardiamo questo" }).click();
   await expect(host.pagina.locator("#summary-list li")).toHaveText([/Il Grande Lebowski/, /Alien/]);
+  await expect(host.pagina.getByRole("link", { name: "Dove vederlo: Il Grande Lebowski" })).toHaveAttribute("href", /\/movie\/301\/watch/);
 
   // agli altri arrivano solo i conteggi: mai l'identità né la decisione di un altro
   expect(ospite.ricevuti.join()).not.toContain(await uid(host.pagina));
@@ -102,6 +103,7 @@ test("filtri troppo stretti: un messaggio chiaro e si può riprovare", async ({ 
   await page.goto("/");
   await page.getByRole("button", { name: "Apri una stanza" }).click();
   for (const genere of ["Azione", "Commedia", "Fantascienza", "Drammatico", "Animazione"]) await page.getByLabel(genere, { exact: true }).check();
+  await nome(page).fill("Marco");
   const apri = page.getByRole("button", { name: "Apri la stanza" });
   await apri.click();
   await expect(page.getByText("Nessun titolo TMDB corrisponde a questi filtri.")).toBeVisible();
@@ -138,7 +140,7 @@ test("si invita copiando il link, e chi lo incolla dalla home entra", async ({ b
 
   await ospite.pagina.goto("/");
   await ospite.pagina.getByRole("button", { name: "Ho un invito" }).click();
-  await ospite.pagina.getByLabel("Il tuo nome").fill("Giulia");
+  await nome(ospite.pagina).fill("Giulia");
   await ospite.pagina.getByLabel("Link di invito").fill("https://esempio.it/");
   await ospite.pagina.getByRole("button", { name: "Entra in sala" }).click();
   await expect(ospite.pagina.getByText("Questo link non è completo")).toBeVisible();
@@ -164,9 +166,48 @@ test("una stanza nuova riparte da capo, e «Ho un invito» chiede sempre il link
   await host.pagina.getByRole("button", { name: "CineQuorum" }).click();
   await host.pagina.getByRole("button", { name: "Ho un invito" }).click();
   await host.pagina.getByLabel("Link di invito").fill(link);
-  await host.pagina.getByLabel("Il tuo nome").fill("Host");
+  await nome(host.pagina).fill("Marco");
   await host.pagina.getByRole("button", { name: "Entra in sala" }).click();
   await expect(titolo(host.pagina, "Il Grande Lebowski"), "di nuovo nella prima sala").toBeVisible();
+  await chiudi(host, ospite);
+});
+
+test("chi apre la stanza ha un nome, uguale per tutti, e Indietro non butta fuori dall'app", async ({ browser }) => {
+  const { host, ospite } = await salaPerDue(browser);
+  await expect(ospite.pagina.locator("#fila .poltrona", { hasText: "Marco" })).toHaveCount(1);
+  const faccia = (pagina, chi) => pagina.locator("#fila .poltrona", { hasText: chi }).locator(".omino").innerHTML();
+  expect(await faccia(host.pagina, "Tu"), "la stessa faccia su ogni telefono").toBe(await faccia(ospite.pagina, "Marco"));
+
+  await vota(host.pagina, "Sì");
+  await vota(ospite.pagina, "Sì");
+  await host.pagina.getByRole("button", { name: "Continua a votare" }).click();
+  await host.pagina.getByRole("button", { name: /In programma/ }).click();
+  await host.pagina.goBack();
+  await expect(host.pagina.getByRole("dialog"), "prima si chiude il biglietto").toBeHidden();
+  await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
+  await host.pagina.goBack();
+  await expect(host.pagina.getByRole("heading", { name: "Cosa vi va di vedere?" })).toBeVisible();
+  await host.pagina.goForward();
+  await expect(titolo(host.pagina, "Il Grande Lebowski"), "e avanti si torna in sala").toBeVisible();
+  await host.pagina.reload();
+  await expect(nome(host.pagina), "il nome resta scritto").toHaveValue("Marco");
+  expect([...host.errori, ...ospite.errori]).toEqual([]);
+  await chiudi(host, ospite);
+});
+
+test("un secondo dito non sposta la card", async ({ browser }) => {
+  const { host, ospite } = await salaPerDue(browser);
+  const x = await host.pagina.evaluate(() => {
+    const card = /** @type {HTMLElement} */ (document.querySelector('.card[data-pos="sopra"]'));
+    card.setPointerCapture = () => {}; // gli eventi finti non hanno un puntatore da catturare
+    const dito = (tipo, pointerId, clientX) => card.dispatchEvent(new PointerEvent(tipo, { pointerId, clientX, clientY: 300, pointerType: "touch", bubbles: true }));
+    dito("pointerdown", 1, 100);
+    dito("pointermove", 1, 120);
+    dito("pointerdown", 2, 300);
+    dito("pointermove", 2, 20);
+    return new DOMMatrix(getComputedStyle(card).transform).m41;
+  });
+  expect(Math.round(x)).toBe(20);
   await chiudi(host, ospite);
 });
 
@@ -183,7 +224,7 @@ test("chi ha finito il mazzo vede arrivare il match degli altri", async ({ brows
     await expect(titolo(host.pagina, atteso)).toBeVisible();
     await vota(host.pagina, "Sì");
   }
-  await expect(host.pagina.getByText("nessun match è scattato")).toBeVisible();
+  await expect(host.pagina.getByRole("heading", { name: "Hai finito il mazzo" })).toBeVisible();
   await vota(ospite.pagina, "Sì");
   await expect(host.pagina.getByRole("button", { name: "Vedi il riepilogo" })).toBeVisible();
   await chiudi(host, ospite);
