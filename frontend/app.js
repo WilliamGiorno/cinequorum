@@ -519,7 +519,7 @@ function creaCard(film, pos) {
     <span class="etichetta etichetta-no" aria-hidden="true">No, passo</span>
     <div class="card-testo">
       <h2 class="titolo">${escapa(film.title)}</h2>
-      <p class="card-meta">${rigaDati(film.genre, film.releaseYear)}</p>
+      <p class="card-meta">${rigaDati(film.genre, film.releaseYear, CQMazzo.doveBreve(film))}</p>
     </div>
     ${film.overview ? `
     <div class="trama" tabindex="0" role="region" aria-label="Trama"><p class="trama-titolo">${escapa(film.title)}</p><p>${escapa(film.overview)}</p></div>
@@ -991,11 +991,6 @@ $(".sala").addEventListener("click", (e) => {
   if (bersaglio.closest("[data-procedi]")) invia({ tipo: "procedi" });
 });
 
-/** Le piattaforme scelte con i filtri: ogni film del mazzo è almeno su una di queste. Senza filtro non lo sappiamo. */
-function dove() {
-  const { providers } = state.filters;
-  return providers.length === 0 ? "" : providers.length > 2 ? " su una delle vostre piattaforme" : ` su ${providers.join(" o ")}`;
-}
 /** La pagina TMDB con noleggio e streaming in Italia (dati JustWatch). @param {FilmMazzo} m */
 const linkDove = (m) => `https://www.themoviedb.org/movie/${m.id}/watch?locale=IT`;
 
@@ -1062,7 +1057,7 @@ function descriviFila() {
  * @param {FilmMazzo[]} film
  */
 const vociBiglietto = (film) => film
-  .map((m) => `<li style="${stileFoto(m)}"><span class="foto">${formaDi(m)}</span><span><b>${escapa(m.title)}</b><small>${rigaDati(comeHaVinto(m), m.genre, m.releaseYear)}</small><a class="dove" href="${linkDove(m)}" target="_blank" rel="noopener" aria-label="Dove vederlo: ${escapa(m.title)}">Dove vederlo</a></span></li>`)
+  .map((m) => `<li style="${stileFoto(m)}"><span class="foto">${formaDi(m)}</span><span><b>${escapa(m.title)}</b><small>${rigaDati(comeHaVinto(m), m.genre, m.releaseYear)}</small><a class="dove" href="${linkDove(m)}" target="_blank" rel="noopener" aria-label="Dove vederlo, ${escapa(m.title)}: ${escapa(CQMazzo.testoDove(m))}">${escapa(CQMazzo.testoDove(m))}</a></span></li>`)
   .join("");
 
 function renderMatches() {
@@ -1157,15 +1152,15 @@ function apriMatch(film, voti) {
   $("#btn-celebration-continue").textContent = pendenti().length ? "Continua a votare" : "Torna in sala";
   $("#p-titolo").textContent = film.title;
   $("#p-voti").textContent = voti;
-  $("#p-occhiello").textContent = `Stasera si guarda${dove()}`;
-  $("#annuncio").textContent = `Stasera si guarda ${film.title}${dove()}. ${voti}`;
+  $("#p-dove").textContent = CQMazzo.testoDove(film);
+  $("#annuncio").textContent = `Stasera si guarda ${film.title}. ${voti} ${CQMazzo.testoDove(film)}.`;
 
   const comandi = $$("#zona-voto, #zona-fine");
   const zonaMatch = $("#zona-match");
   const pulsante = $("#btn-guardiamo");
   pulsante.onclick = () => { sala.scelto = film.id; showScreen("view-summary"); };
   const card = $$(".card, .fine, .spareggio", schermo);
-  const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti")];
+  const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti"), $("#p-dove")];
   comandi.forEach((c) => { c.inert = true; });
   card.forEach((c) => { c.inert = true; });
   pro.hidden = false;
@@ -1195,7 +1190,7 @@ function apriMatch(film, voti) {
     // i titoli: il titolo guida, le altre due righe lo seguono da vicino
     .fromTo(righe[1], { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.55)
     .fromTo(righe[0], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.75)
-    .fromTo(righe[2], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.95)
+    .fromTo(righe.slice(2), { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.95)
     // mentre il buio si completa lo schermo si avvicina appena
     .to(pro, { scale: 1.035, duration: LENTO - 0.9, ease: "sine.inOut" }, 1.0)
     // a luci quasi spente arriva il comando per tornare a votare
@@ -1305,7 +1300,7 @@ const invita = () => condividi({ url: linkInvito() }, "Link copiato: mandalo al 
 $$("[data-invita]").forEach((b) => b.addEventListener("click", invita));
 $("#btn-condividi").addEventListener("click", () => {
   const [scelto, ...altri] = perVoti();
-  condividi({ text: `Stasera si guarda ${scelto.title}${dove()}.${altri.length ? ` In lista anche: ${altri.map((m) => m.title).join(", ")}.` : ""} Dove vederlo:`, url: linkDove(scelto) }, "Copiato: incollalo nel gruppo.");
+  condividi({ text: `Stasera si guarda ${scelto.title}. ${CQMazzo.testoDove(scelto)}.${altri.length ? ` In lista anche: ${altri.map((m) => m.title).join(", ")}.` : ""} Dettagli:`, url: linkDove(scelto) }, "Copiato: incollalo nel gruppo.");
 });
 
 const OGGI = new Date().toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });

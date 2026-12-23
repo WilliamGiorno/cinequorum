@@ -190,6 +190,7 @@ button.marchio { min-height: 44px; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; margin-top: 20px;
   border-top: 2px dashed rgb(20 25 38 / 0.28); font-size: 14px; color: var(--inchiostro-tenue);
 }
+.fonte { margin-top: 12px; font-size: 13px; line-height: 1.35; color: var(--inchiostro-tenue); }
 .matrice strong { font-weight: 500; color: var(--inchiostro); }
 .elenco { list-style: none; padding: 0; display: grid; gap: 16px; }
 .elenco li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: center; }
@@ -405,6 +406,7 @@ button.marchio { min-height: 44px; }
 .p-occhiello { font: 500 14px/1.3 var(--font); color: var(--inchiostro-tenue); }
 .p-titolo { margin: 3px 0 6px; font: 500 30px/1.05 var(--font); font-size: clamp(22px, var(--foto) * 0.067, 30px); letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .p-voti { font-size: 15px; line-height: 1.3; color: #2E3447; }
+.p-dove { font: 500 15px/1.3 var(--font); }
 
 /* sui telefoni piccoli la proiezione si mette di lato prima della card: ha più testo sotto la locandina */
 @container (max-height: 440px) {

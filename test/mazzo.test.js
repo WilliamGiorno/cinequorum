@@ -1,7 +1,7 @@
 // Quali film si ripropongono (mai quelli già vinti o vietati) e come si descrivono.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro, riepilogoAnni, votoAffidabile } = require("../frontend/shared/mazzo.js");
+const { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro, riepilogoAnni, votoAffidabile, testoDove, doveBreve } = require("../frontend/shared/mazzo.js");
 
 const film = (id, status) => ({ id, status });
 const ids = (lista) => lista.map((f) => f.id);
@@ -40,4 +40,19 @@ test("il voto si mostra solo se abbastanza persone hanno votato", () => {
   assert.equal(votoAffidabile({ voteAverage: 10, voteTotal: 49 }), null);
   assert.equal(votoAffidabile({ voteAverage: 0, voteTotal: 0 }), null);
   assert.equal(votoAffidabile({ voteAverage: 8 }), null, "stanza creata prima che il dato esistesse");
+});
+
+test("dove si vede: prima l'abbonamento, poi il noleggio, e se non si sa lo si dice", () => {
+  const casi = [
+    [{ streaming: ["Netflix"], pagamento: ["Apple TV"] }, "Su Netflix", "Netflix"],
+    [{ streaming: ["Netflix", "NOW"], pagamento: [] }, "Su Netflix o NOW", "Netflix"],
+    [{ streaming: ["Netflix", "NOW", "HBO Max"], pagamento: [] }, "Su Netflix, NOW e altri", "Netflix"],
+    [{ streaming: [], pagamento: ["Apple TV"] }, "A pagamento su Apple TV", "A pagamento"],
+    [{ streaming: [], pagamento: [] }, "Non risulta su nessuna piattaforma", ""],
+    [undefined, "Non sappiamo dove si vede", ""],
+  ];
+  for (const [dove, frase, breve] of casi) {
+    assert.equal(testoDove({ dove }), frase);
+    assert.equal(doveBreve({ dove }), breve);
+  }
 });

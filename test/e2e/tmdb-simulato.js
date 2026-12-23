@@ -16,9 +16,23 @@ const film = TITOLI.map((title, i) => ({
   vote_count: i === 1 ? 3 : 900, // il secondo film ha troppo pochi voti per fidarsi
 }));
 
+const su = (...nomi) => nomi.map((provider_name) => ({ provider_name }));
+const DOVE = {
+  300: { flatrate: su("Netflix", "Amazon Prime Video", "Amazon Prime Video with Ads"), rent: su("Apple TV Store") },
+  301: { rent: su("Apple TV Store", "Amazon Video"), buy: su("Apple TV Store") },
+  302: { flatrate: su("Disney Plus") },
+  303: undefined,
+  304: { ads: su("Mediaset Infinity") },
+};
+
 http
   .createServer((richiesta, risposta) => {
-    const { searchParams } = new URL(richiesta.url, "http://tmdb.test");
+    const { searchParams, pathname } = new URL(richiesta.url, "http://tmdb.test");
+    const id = Number(pathname.match(/^\/movie\/(\d+)\/watch\/providers$/)?.[1]);
+    if (id) {
+      risposta.statusCode = id in DOVE ? 200 : 500; // di un film TMDB non sa rispondere: la stanza nasce lo stesso
+      return risposta.end(JSON.stringify({ results: { IT: DOVE[id] } }));
+    }
     const nessuno = searchParams.get("with_genres")?.split(",").length === 5;
     risposta.setHeader("content-type", "application/json");
     risposta.end(JSON.stringify({ results: nessuno ? [] : film }));

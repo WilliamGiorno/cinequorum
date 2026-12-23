@@ -29,6 +29,16 @@ export interface FilmTmdb {
   voteAverage: number;
   /** Quante persone hanno votato su TMDB. */
   voteTotal: number;
+  /** Dove si vede in Italia (dati JustWatch, via TMDB) quando è nata la stanza. Manca se TMDB non ha risposto. */
+  dove?: Disponibilita;
+}
+
+/** Le piattaforme di un film in Italia. Tutte e due vuote: non risulta da nessuna parte. */
+export interface Disponibilita {
+  /** Compreso nell'abbonamento, o gratis. */
+  streaming: string[];
+  /** A noleggio o in vendita. */
+  pagamento: string[];
 }
 
 /** Stato di un film per il client: quello che ha deciso chi guarda. */
