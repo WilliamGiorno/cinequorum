@@ -122,6 +122,8 @@
         <input type="text" id="join-link" inputmode="url" placeholder="Incollalo qui" autocomplete="off" />
       </label>
 
+      <p class="modulo-nota is-warning" id="join-errore" role="alert"></p>
+
       <label class="campo" for="join-name">
         Il tuo nome
         <input type="text" id="join-name" name="join-name" placeholder="Es. Giulia" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="24" required />
@@ -227,7 +229,7 @@
         <!-- chi ha appena aperto la stanza: prima si invita, poi si vota -->
         <div class="fine riquadro" id="benvenuto" hidden>
           <h2>La sala è aperta</h2>
-          <p>Manda il link al gruppo: si comincia quando entra qualcuno.</p>
+          <p>Manda il link al gruppo.</p>
           <p class="fine-nota">Puoi già votare: i tuoi voti restano salvati.</p>
         </div>
         <div class="fine riquadro" id="fine" hidden></div>
@@ -305,6 +307,8 @@
         <p class="fonte">Dove si vedono in Italia: dati JustWatch.</p>
         <p class="matrice"><span>Sala <strong data-codice-sala>—</strong></span><span data-oggi></span></p>
       </div>
+
+      <p class="lede" id="summary-altri"></p>
 
       <div class="pagina-azioni">
         <button class="btn btn-primario" id="btn-condividi">Condividi</button>

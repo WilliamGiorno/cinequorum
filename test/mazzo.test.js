@@ -48,6 +48,7 @@ test("dove si vede: prima l'abbonamento, poi il noleggio, e se non si sa lo si d
     [{ streaming: ["Netflix", "NOW"], pagamento: [] }, "Su Netflix o NOW", "Netflix"],
     [{ streaming: ["Netflix", "NOW", "HBO Max"], pagamento: [] }, "Su Netflix, NOW e altri", "Netflix"],
     [{ streaming: [], pagamento: ["Apple TV"] }, "A pagamento su Apple TV", "A pagamento"],
+    [{ streaming: [], pagamento: ["Apple TV", "CHILI"] }, "A pagamento su Apple TV e altri", "A pagamento"],
     [{ streaming: [], pagamento: [] }, "Non risulta su nessuna piattaforma", ""],
     [undefined, "Non sappiamo dove si vede", ""],
   ];

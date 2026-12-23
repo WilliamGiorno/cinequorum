@@ -77,14 +77,14 @@
   }
 
   /**
-   * Dove si vede un film, in una frase: «Su Netflix o Prime Video». Quello che non sappiamo lo diciamo.
+   * Dove si vede un film, in una frase: «Su Netflix o Prime Video», «A pagamento su Apple TV e altri». Quello che non sappiamo lo diciamo.
    * @param {{ dove?: Disponibilita }} film
    */
   function testoDove({ dove }) {
     if (!dove) return "Non sappiamo dove si vede";
     const inTesta = (/** @type {string[]} */ nomi) => (nomi.length > 2 ? `${nomi.slice(0, 2).join(", ")} e altri` : nomi.join(" o "));
     if (dove.streaming.length > 0) return `Su ${inTesta(dove.streaming)}`;
-    return dove.pagamento.length > 0 ? `A pagamento su ${inTesta(dove.pagamento)}` : "Non risulta su nessuna piattaforma";
+    return dove.pagamento.length > 0 ? `A pagamento su ${dove.pagamento[0]}${dove.pagamento.length > 1 ? " e altri" : ""}` : "Non risulta su nessuna piattaforma";
   }
 
   /**

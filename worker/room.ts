@@ -74,7 +74,7 @@ export class Room extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     // prima l'esistenza: il client rifà la richiesta senza upgrade per distinguere una stanza assente da un calo di rete
     if (!(await this.ctx.storage.get("config"))) return new Response("Stanza non trovata", { status: 404 });
-    if (request.headers.get("Upgrade") !== "websocket") return new Response("Atteso WebSocket", { status: 426 });
+    if (request.headers.get("Upgrade") !== "websocket") return new Response(null, { status: 204 }); // solo per sapere se la stanza esiste
     if (this.ctx.getWebSockets().length >= MAX_CONNESSIONI) return new Response("Troppe connessioni a questa stanza", { status: 503 });
 
     const coppia = new WebSocketPair();
