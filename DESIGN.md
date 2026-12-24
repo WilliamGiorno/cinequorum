@@ -166,7 +166,7 @@ Una poltrona per persona, un omino seduto, il nome sotto, «Tu» in evidenza. Il
 Locandina intera e, sotto, una fascia avorio con titolo, genere e anno. Voto in alto a sinistra, trama a richiesta in alto a destra. Si trascina a destra per il sì e a sinistra per il no. La trama sale dalla fascia e lascia vedere la locandina.
 
 ### Biglietto
-La lista dei film che hanno vinto, in sala e nel riepilogo. Il primo film è in grande. È anche l'unico posto dove si legge il codice della stanza. Ogni film dice dove si vede; «Guardiamo questo» è un pulsante a contorno d'inchiostro, che sparisce quando la serata è confermata. Se le righe si spostano, i pulsanti si attenuano e non rispondono per un secondo.
+La lista dei film che hanno vinto, in sala e nel riepilogo. Il primo film è in grande. È anche l'unico posto dove si legge il codice della stanza. Ogni film dice dove si vede; «Guardiamo questo» è un pulsante a contorno d'inchiostro, che sparisce quando la serata è confermata. Se le righe si spostano, i pulsanti si attenuano e non rispondono per un secondo. Vale anche per i pulsanti di fine mazzo e per il riepilogo aperto da un altro: nascono dove un attimo prima si toccava altro.
 
 ### Avvisi
 Fascia ambra: problema di rete, esito di un gesto. In sala sta sopra i comandi, mai sulla locandina.

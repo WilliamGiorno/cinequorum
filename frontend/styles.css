@@ -295,8 +295,7 @@ button.marchio { min-height: 44px; }
 .biglietto-grande { margin-top: 26px; }
 /* sul biglietto confermare è un pulsante a contorno d'inchiostro: l'ambra piena resta a un comando solo */
 .conferma { display: flex; min-height: 44px; margin-top: 4px; padding: 0 18px; font-size: 15px; background: none; color: var(--inchiostro); box-shadow: inset 0 0 0 1.5px var(--inchiostro); }
-.elenco .conferma { transition: opacity 160ms ease-out; }
-.elenco[inert] .conferma { opacity: 0.45; } /* le righe si sono appena spostate */
+.elenco[inert] .conferma, #zona-fine[inert] button, .pagina-azioni[inert] > button { opacity: 0.45; } /* appena comparsi o spostati: non rispondono ancora */
 #summary-titolo:focus { outline: none; }
 #summary-nota { margin-top: 12px; }
 /* il film della serata va in grande, gli altri sotto */

@@ -502,7 +502,7 @@ function creaSwipe(card, opzioni) {
 // ---------------------------------------------------------------
 
 const schermo = $("#schermo");
-/** @type {{ swipe: ReturnType<typeof creaSwipe> | null, corrente: FilmMazzo | null, ultimo: { film: FilmMazzo, match: boolean, dir: number } | null, matchAperto: boolean, sequenza: gsap.core.Timeline | null, timerFine: number | undefined, collegata: boolean, assente: boolean, daInvitare: boolean, iniziata: boolean, rimescolata: string | null, tentativi: number, timerRete: number | undefined, timerRisposta: number | undefined, timerElenco: number | undefined, confermaInSospeso: boolean, ordine: string }} */
+/** @type {{ swipe: ReturnType<typeof creaSwipe> | null, corrente: FilmMazzo | null, ultimo: { film: FilmMazzo, match: boolean, dir: number } | null, matchAperto: boolean, sequenza: gsap.core.Timeline | null, timerFine: number | undefined, collegata: boolean, assente: boolean, daInvitare: boolean, iniziata: boolean, rimescolata: string | null, tentativi: number, timerRete: number | undefined, timerRisposta: number | undefined, timerElenco: number | undefined, timerComandi: number | undefined, confermaInSospeso: boolean, ordine: string }} */
 const sala = {
   swipe: null,
   corrente: null,        // il film sullo schermo
@@ -520,6 +520,7 @@ const sala = {
   timerRisposta: undefined,  // aspettiamo che la stanza risponda all'ultimo messaggio
   confermaInSospeso: false,  // «Guardiamo questo» toccato, e la stanza non ha ancora risposto
   ordine: "",                // i film sul biglietto, nell'ordine in cui si vedono
+  timerComandi: undefined,   // i pulsanti di fine mazzo sono appena comparsi: aspettano anche loro
   timerElenco: undefined,    // il biglietto è appena cambiato: i suoi pulsanti aspettano
 };
 
@@ -853,6 +854,7 @@ function mostraStanzaAssente() {
   history.replaceState(passo("view-room"), "", location.pathname);
   $("#btn-sala-nuova").addEventListener("click", () => showScreen("view-create"));
   $("#btn-sala-assente").addEventListener("click", () => showScreen("view-landing"));
+  clearTimeout(sala.timerComandi);
   fine.hidden = $("#zona-fine").hidden = false;
   schermo.inert = $("#zona-fine").inert = false;
 }
@@ -1037,6 +1039,10 @@ function riceviSerata(nuova, riapertaDa) {
   history.replaceState(passo("view-summary"), "", indirizzo("view-summary"));
   showScreen("view-summary", true);
   $("#summary-titolo").focus({ preventScroll: true });
+  // si apre mentre uno sta toccando altro: «Torna in sala» sotto il dito riaprirebbe la serata a tutti
+  const azioni = $("#view-summary .pagina-azioni");
+  azioni.inert = true;
+  setTimeout(() => { azioni.inert = false; }, 1000);
 }
 
 /** @param {Serata} serata */
@@ -1236,6 +1242,8 @@ function mostraFine() {
   const niente = spareggio?.fase === "niente"; // rivotare film già scartati è il ripiego, non la via principale
   const principale = niente ? `<button class="btn btn-primario" id="btn-altri-filtri">Apri un'altra stanza</button>` : hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : aspetta?.procedibile ? PROCEDI : daSolo ? `<button class="btn btn-primario" id="btn-invita-fine">Invita il gruppo</button>` : "";
   const zona = $("#zona-fine");
+  const comandi = () => [...zona.querySelectorAll("button")].map((b) => b.id).join();
+  const prima = zona.hidden ? "" : comandi();
   zona.innerHTML = `
     ${principale}
     ${daRimescolare && !daSolo ? `<button class="${principale || aspetta ? "link" : "btn btn-primario"}" id="btn-new-deck">Rivota gli stessi film</button>` : ""}
@@ -1246,6 +1254,15 @@ function mostraFine() {
   zona.querySelector("#btn-invita-fine")?.addEventListener("click", invita);
   zona.querySelector("#btn-new-deck")?.addEventListener("click", openNewDeck);
   if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
+  if (comandi() !== prima) {
+    // nascono dove un attimo prima si votava: per un secondo non rispondono, o un tocco in più rivoterebbe tutto
+    zona.inert = true;
+    clearTimeout(sala.timerComandi);
+    sala.timerComandi = setTimeout(() => {
+      zona.inert = !sala.collegata;
+      if (!zona.hidden && document.activeElement === document.body) zona.querySelector("button")?.focus({ preventScroll: true });
+    }, 1000);
+  }
   const primaVolta = fine.hidden;
   fine.hidden = false;
   if (primaVolta && !ridotto()) gsap.fromTo(fine, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.45, ease: "expo.out" });
@@ -1287,7 +1304,7 @@ function openNewDeck() {
 function apriMatch(film, voti) {
   if (!$("#view-room").classList.contains("is-active")) return;
   sala.matchAperto = true;
-  clearTimeout(sala.timerFine); // la fine del mazzo la mostra chiudiMatch
+  [sala.timerFine, sala.timerComandi].forEach(clearTimeout); // la fine del mazzo la mostra chiudiMatch
   chiudiProgramma();
   const pro = $("#proiezione");
   pro.setAttribute("style", stileFoto(film));

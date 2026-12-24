@@ -206,6 +206,44 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   });
 }
 
+for (const voto of ["No", "Sì"]) {
+  test(`a mazzo finito un tocco in più su ${voto} non rivota e non annulla`, async ({ browser }) => {
+    const { host: { pagina }, host, ospite } = await salaPerDue(browser, {}, { viewport: { width: 390, height: 844 }, hasTouch: true });
+    const punto = await centro(pagina.getByRole("button", { name: voto, exact: true }));
+    for (const film of FILM) {
+      await expect(titolo(pagina, film)).toBeVisible();
+      await vota(pagina, voto);
+    }
+    await expect(pagina.locator("#zona-fine")).toBeVisible();
+    for (const attesa of [0, 250, 250]) {
+      await pagina.waitForTimeout(attesa);
+      await pagina.touchscreen.tap(...punto);
+    }
+    await pagina.waitForTimeout(300);
+    await expect(pagina.locator("#stat-remaining")).toHaveText("0");
+    await expect(pagina.getByRole("heading", { name: "Hai finito il mazzo" })).toBeVisible();
+    await pagina.getByRole("button", { name: "Rivota gli stessi film" }).click();
+    await expect(titolo(pagina), "passato un secondo risponde").toBeVisible();
+    await chiudi(host, ospite);
+  });
+}
+
+test("il riepilogo che si apre perché un altro conferma non riapre la serata sotto il dito", async ({ browser }) => {
+  const { host, ospite } = await salaPerDue(browser, {}, { viewport: { width: 360, height: 640 }, hasTouch: true });
+  await match("Alien", host, ospite);
+  await ospite.pagina.getByRole("button", { name: /In programma/ }).click();
+  await ospite.pagina.getByRole("button", { name: "Guardiamo questo: Alien" }).click();
+  const torna = host.pagina.getByRole("button", { name: "Torna in sala", includeHidden: true });
+  await torna.waitFor();
+  await torna.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await host.pagina.touchscreen.tap(...await centro(torna));
+  await host.pagina.waitForTimeout(400);
+  for (const { pagina } of [host, ospite]) await expect(pagina.getByRole("heading", { name: "Stasera si guarda", exact: true })).toBeVisible();
+  await torna.click();
+  await expect(ospite.pagina.getByText("Marco ha riaperto la scelta"), "passato un secondo risponde").toBeVisible();
+  await chiudi(host, ospite);
+});
+
 test("il match aspetta che si alzi il dito", async ({ browser }) => {
   const { host, ospite } = await salaPerDue(browser, {}, { viewport: { width: 390, height: 844 } });
   await vota(host.pagina, "Sì");
