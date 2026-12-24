@@ -13,7 +13,7 @@ module.exports = defineConfig({
   expect: { timeout: 10_000 },
   reporter: [["list"]],
   use: {
-    baseURL: process.env.BASE_URL ?? `http://localhost:${PORTA}/`,
+    baseURL: process.env.BASE_URL ?? `http://localhost:${PORTA}/cinequorum/`,
     channel: "chrome", // Google Chrome di sistema: nessun browser da scaricare
     locale: "it-IT",
     actionTimeout: 10_000,
@@ -26,7 +26,7 @@ module.exports = defineConfig({
         { command: `node test/e2e/tmdb-simulato.js ${PORTA_TMDB}`, url: `http://127.0.0.1:${PORTA_TMDB}/discover/movie` },
         {
           command: `npx wrangler dev --port ${PORTA} --persist-to .wrangler/e2e --var TMDB_BASE_URL:http://127.0.0.1:${PORTA_TMDB} --var TMDB_READ_TOKEN:token-di-prova`,
-          url: `http://localhost:${PORTA}/`,
+          url: `http://localhost:${PORTA}/cinequorum/`,
           timeout: 120_000,
         },
       ],

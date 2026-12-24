@@ -78,7 +78,7 @@ export class Room extends DurableObject<Env> {
 
   /**
    * Il WebSocket di una stanza esistente. Senza config la stanza non esiste.
-   * @param request richiesta di upgrade da `GET /api/rooms/:id/ws`
+   * @param request richiesta di upgrade da `GET /cinequorum/api/rooms/:id/ws`
    */
   async fetch(request: Request): Promise<Response> {
     // prima l'esistenza: il client rifà la richiesta senza upgrade per distinguere una stanza assente da un calo di rete

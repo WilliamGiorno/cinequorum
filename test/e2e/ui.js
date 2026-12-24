@@ -25,7 +25,7 @@ const nome = (pagina) => pagina.getByRole("textbox", { name: "Il tuo nome" });
 async function creaStanza({ pagina }, { ricarica = true } = {}) {
   // in locale ogni stanza arriva da un indirizzo diverso: il limite di 5 al minuto resta salvato tra un giro e l'altro
   await pagina.route("**/api/rooms", (rotta) => rotta.continue({ headers: { ...rotta.request().headers(), "cf-connecting-ip": `10.${byte()}.${byte()}.${byte()}` } }));
-  if (ricarica) await pagina.goto("/");
+  if (ricarica) await pagina.goto("./");
   await pagina.getByRole("button", { name: "Apri una stanza" }).click();
   await nome(pagina).fill("Marco");
   await pagina.getByRole("button", { name: "Apri la stanza" }).click();

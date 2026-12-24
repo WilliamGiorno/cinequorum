@@ -15,9 +15,9 @@ export default {
     const provenienza = request.headers.get("origin");
     if (provenienza && provenienza !== origin) return json({ errore: "Origine non ammessa." }, 403);
 
-    if (request.method === "POST" && pathname === "/api/rooms") return creaStanza(request, env);
+    if (request.method === "POST" && pathname === "/cinequorum/api/rooms") return creaStanza(request, env);
 
-    const stanza = pathname.match(/^\/api\/rooms\/([^/]+)\/ws$/);
+    const stanza = pathname.match(/^\/cinequorum\/api\/rooms\/([^/]+)\/ws$/);
     if (request.method === "GET" && stanza && RE_ID_STANZA.test(stanza[1])) {
       const idStanza = idStanzaValido(env, stanza[1]);
       if (idStanza) return env.ROOM.get(idStanza).fetch(request);
@@ -29,7 +29,7 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /**
- * `POST /api/rooms`: valida i filtri, genera il mazzo da TMDB una sola volta e lo salva in una
+ * `POST /cinequorum/api/rooms`: valida i filtri, genera il mazzo da TMDB una sola volta e lo salva in una
  * nuova stanza (Durable Object). Il token TMDB resta nel Worker: la risposta non lo contiene mai.
  */
 async function creaStanza(request: Request, env: Env): Promise<Response> {

@@ -342,7 +342,7 @@ function initCreateRoomForm() {
     nota.classList.remove("is-warning");
     nota.textContent = "Preparo il mazzo…";
     try {
-      const risposta = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) })
+      const risposta = await fetch("api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) })
         .catch(() => { throw new Error("Non riesco ad aprire la stanza: controlla la rete e riprova."); });
       const esito = await risposta.json().catch(() => ({}));
       if (!risposta.ok) throw new Error(esito.errore ?? "Non riesco a creare la stanza: riprova.");
@@ -803,7 +803,7 @@ function identitaClient() {
 
 /** Il link che porta chiunque nella stanza. */
 function linkInvito() {
-  return `${location.origin}/?stanza=${state.roomId ?? ""}`;
+  return `${location.origin}${location.pathname}?stanza=${state.roomId ?? ""}`;
 }
 
 const presentatiInSala = () => invia({ tipo: "join", uid: state.uid, nome: state.participantName });
@@ -811,8 +811,9 @@ const presentatiInSala = () => invia({ tipo: "join", uid: state.uid, nome: state
 function connettiStanza() {
   if (!state.roomId || state.ws || sala.assente) return;
   clearTimeout(sala.timerRete);
-  const protocollo = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${protocollo}//${location.host}/api/rooms/${state.roomId}/ws`);
+  const indirizzoWs = new URL(`api/rooms/${state.roomId}/ws`, location.href);
+  indirizzoWs.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(indirizzoWs);
   state.ws = ws;
   ws.addEventListener("open", presentatiInSala);
   ws.addEventListener("message", (evento) => riceviMessaggio(/** @type {MessaggioServer} */ (JSON.parse(evento.data))));
@@ -831,7 +832,7 @@ async function perdiCollegamento(ws) {
   sala.timerRete = setTimeout(connettiStanza, Math.min(15_000, 1000 * 2 ** sala.tentativi++));
   if (!maiEntrati) return;
   // un WebSocket rifiutato non dice perché: la stessa richiesta senza upgrade sì
-  const risposta = await fetch(`/api/rooms/${state.roomId}/ws`).catch(() => null);
+  const risposta = await fetch(`api/rooms/${state.roomId}/ws`).catch(() => null);
   if (risposta?.status === 404 && document.body.classList.contains("in-sala")) mostraStanzaAssente();
 }
 
@@ -1599,7 +1600,7 @@ async function apriLink(id) {
   history.replaceState(passo(schermata), "");
   showScreen(schermata, true);
   if (conosciuto) return; // se intanto la stanza è scaduta lo scopre la connessione
-  const risposta = await fetch(`/api/rooms/${id}/ws`).catch(() => null);
+  const risposta = await fetch(`api/rooms/${id}/ws`).catch(() => null);
   if (risposta?.status === 404 && state.roomId === id && schermataAttiva("view-join")) linkSbagliato();
 }
 

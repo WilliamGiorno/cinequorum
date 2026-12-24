@@ -355,7 +355,7 @@ test("con Indietro l'indirizzo e la sala restano la stessa stanza", async ({ bro
   await pagina.getByRole("button", { name: "CineQuorum" }).click();
   const seconda = await creaStanza(giocatore, { ricarica: false });
   expect(seconda).not.toBe(prima);
-  const collegata = () => pagina.evaluate(() => `${location.origin}/?stanza=${state.ws && sala.collegata ? state.roomId : ""}`);
+  const collegata = () => pagina.evaluate(() => `${location.origin}/cinequorum/?stanza=${state.ws && sala.collegata ? state.roomId : ""}`);
   for (let i = 0; i < 3; i++) await pagina.goBack();
   await expect(pagina).toHaveURL(prima);
   await expect.poll(collegata).toBe(prima);
@@ -393,7 +393,7 @@ test("senza rete lo si dice subito, in sala e aprendo una stanza", async ({ brow
   await chiudi(host, ospite);
 
   const solo = await apriGiocatore(browser);
-  await solo.pagina.goto("/");
+  await solo.pagina.goto("./");
   await solo.pagina.getByRole("button", { name: "Apri una stanza" }).click();
   await nome(solo.pagina).fill("Marco");
   await solo.contesto.setOffline(true);
@@ -425,7 +425,7 @@ test("riavvolgi ritira il voto, il veto resta dopo un ricaricamento", async ({ b
 });
 
 test("gli anni sono facoltativi e «da» non supera «a»", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Apri una stanza" }).click();
   await expect(page.getByText("Dal 2000 a oggi")).toBeVisible();
   await expect(page.locator("#year-from")).toBeHidden();
@@ -436,7 +436,7 @@ test("gli anni sono facoltativi e «da» non supera «a»", async ({ page }) => 
 });
 
 test("filtri troppo stretti: un messaggio chiaro e si può riprovare", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.getByRole("button", { name: "Apri una stanza" }).click();
   for (const genere of ["Azione", "Commedia", "Fantascienza", "Drammatico", "Animazione"]) await page.getByLabel(genere, { exact: true }).check();
   await nome(page).fill("Marco");
@@ -474,7 +474,7 @@ test("si invita copiando il link, e chi lo incolla dalla home entra", async ({ b
   await expect(host.pagina.getByText("Link copiato")).toBeVisible();
   const link = await host.pagina.evaluate(() => navigator.clipboard.readText());
 
-  await ospite.pagina.goto("/");
+  await ospite.pagina.goto("./");
   await ospite.pagina.getByRole("button", { name: "Ho un invito" }).click();
   await nome(ospite.pagina).fill("Giulia");
   await ospite.pagina.getByLabel("Link di invito").fill("https://esempio.it/");
@@ -527,7 +527,7 @@ test("chi apre la stanza ha un nome, uguale per tutti, e Indietro non butta fuor
   await expect(titolo(host.pagina, "Il Grande Lebowski"), "e avanti si torna in sala").toBeVisible();
   await host.pagina.reload();
   await expect(titolo(host.pagina, "Il Grande Lebowski"), "dopo una ricarica si è ancora in sala").toBeVisible();
-  await host.pagina.goto("/");
+  await host.pagina.goto("./");
   await host.pagina.getByRole("button", { name: "Ho un invito" }).click();
   await expect(nome(host.pagina), "il nome resta scritto").toHaveValue("Marco");
   expect([...host.errori, ...ospite.errori]).toEqual([]);
@@ -552,7 +552,7 @@ test("un secondo dito non sposta la card", async ({ browser }) => {
 
 test("un link sbagliato lo dice", async ({ page }) => {
   for (const id of ["0".repeat(64), "troncato"]) { // prima di chiedere il nome
-    await page.goto(`/?stanza=${id}`);
+    await page.goto(`./?stanza=${id}`);
     await expect(page.getByRole("heading", { name: "Questa sala non esiste" })).toBeVisible();
   }
   await page.getByRole("button", { name: "Torna alla home" }).click();
@@ -616,7 +616,7 @@ test("a mazzo finito senza match lo spareggio dà a tutti lo stesso film", async
 test("la sigla parte all'apertura, si salta con un tocco e non torna ricaricando", async ({ browser }) => {
   const { pagina, contesto, errori } = await apriGiocatore(browser, { sigla: true, reducedMotion: "no-preference" });
   const sigla = pagina.locator("#sigla");
-  await pagina.goto("/");
+  await pagina.goto("./");
   await expect(sigla).toBeVisible();
   await expect(sigla, "finisce da sola").toHaveCount(0);
   await pagina.reload();
@@ -624,7 +624,7 @@ test("la sigla parte all'apertura, si salta con un tocco e non torna ricaricando
   await expect(sigla).toHaveCount(0);
 
   const altra = await contesto.newPage(); // un'altra apertura la rivede
-  await altra.goto("/");
+  await altra.goto("./");
   await altra.locator("#sigla").click();
   await expect(altra.locator("#sigla")).toHaveCount(0, { timeout: 1500 });
   await altra.getByRole("button", { name: "Ho un invito" }).click();

@@ -86,9 +86,9 @@ Entrambi i segreti vanno tenuti lato server (il Worker), mai esposti al client. 
 
 Tutto gira su Cloudflare, nel piano gratuito (vedi sotto, costo zero):
 
-- **Worker con Static Assets** (`worker/index.ts`): serve `frontend/` così com'è (single-page application) e risponde a `/api/*`. Niente build: il frontend è JavaScript statico.
-- **`POST /api/rooms`**: valida i filtri (`worker/filtri.ts`), chiama TMDB solo in quel momento (`worker/tmdb.ts`: `discover/movie` per il mazzo, poi `movie/:id/watch/providers` per ogni film, al massimo 30 chiamate), crea una stanza e le consegna config e mazzo. Il limite di creazione è per IP, con il binding Rate Limiting.
-- **Durable Object `Room`** (`worker/room.ts`), una per stanza, con storage SQLite: config, mazzo, voti, match e film confermato. I client sono collegati via WebSocket con la Hibernation API (`GET /api/rooms/:id/ws`), quindi la stanza dorme quando nessuno vota.
+- **Worker con Static Assets** (`worker/index.ts`): serve `frontend/` così com'è (single-page application) e risponde a `/cinequorum/api/*`. L'app vive sotto `williamgiorno.dev/cinequorum/`: nel frontend gli indirizzi sono relativi alla pagina. Niente build: il frontend è JavaScript statico.
+- **`POST /cinequorum/api/rooms`**: valida i filtri (`worker/filtri.ts`), chiama TMDB solo in quel momento (`worker/tmdb.ts`: `discover/movie` per il mazzo, poi `movie/:id/watch/providers` per ogni film, al massimo 30 chiamate), crea una stanza e le consegna config e mazzo. Il limite di creazione è per IP, con il binding Rate Limiting.
+- **Durable Object `Room`** (`worker/room.ts`), una per stanza, con storage SQLite: config, mazzo, voti, match e film confermato. I client sono collegati via WebSocket con la Hibernation API (`GET /cinequorum/api/rooms/:id/ws`), quindi la stanza dorme quando nessuno vota.
 - **Privacy**: un client riceve i propri voti e quante persone hanno votato ogni titolo, mai i voti degli altri né quanti sì ci sono prima del match. Lo spareggio dice solo quali film hanno avuto almeno un sì (in due si può intuire di chi) e quante persone devono ancora scegliere, mai chi ha scelto cosa. Il match lo calcola solo la stanza, con la regola unica di `frontend/shared/match.js`.
 - **Identità**: un id casuale per browser, in `localStorage`, senza account.
 - **Cronologia**: resta in `localStorage`, per browser (non condivisa tra browser).

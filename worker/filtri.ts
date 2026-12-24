@@ -17,7 +17,7 @@ const MAX_ESCLUSI = 500;
 export type EsitoRichiesta = { ok: true; valore: RichiestaStanza } | { ok: false; motivo: string };
 
 /**
- * Controlla il corpo di `POST /api/rooms`. Accetta solo i valori previsti: generi e servizi
+ * Controlla il corpo di `POST /cinequorum/api/rooms`. Accetta solo i valori previsti: generi e servizi
  * dalla lista del frontend, anni in un intervallo sensato, modo di match noto.
  * @param corpo il JSON ricevuto, non ancora fidato
  * @returns i filtri puliti, o il motivo del rifiuto

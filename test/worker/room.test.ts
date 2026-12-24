@@ -56,7 +56,7 @@ function simulaTmdb(): void {
 async function creaStanza(mode = "maggioranza"): Promise<string> {
   simulaTmdb();
   const risposta = await exports.default.fetch(
-    new Request("https://cinequorum.test/api/rooms", {
+    new Request("https://cinequorum.test/cinequorum/api/rooms", {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": `198.51.100.${200 + ++ultimoIp}` },
       body: JSON.stringify({ genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode, mood: null }),
@@ -68,7 +68,7 @@ async function creaStanza(mode = "maggioranza"): Promise<string> {
 
 async function collegaClient(roomId: string): Promise<Client> {
   const risposta = await exports.default.fetch(
-    new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
+    new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
   );
   expect(risposta.status).toBe(101);
   const socket = risposta.webSocket;
@@ -118,7 +118,7 @@ describe("stanza in tempo reale", () => {
     const roomId = await creaStanza();
     for (let i = 0; i < 40; i++) await collegaClient(roomId);
     const risposta = await exports.default.fetch(
-      new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
+      new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
     );
     expect(risposta.status).toBe(503);
   });
@@ -132,7 +132,7 @@ describe("stanza in tempo reale", () => {
   it("unAltroSitoNonPuoCollegarsi", async () => {
     const roomId = await creaStanza();
     const daSito = (origin: string) =>
-      exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket", origin } }));
+      exports.default.fetch(new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket", origin } }));
     expect((await daSito("https://altro.test")).status).toBe(403);
     expect((await daSito("https://cinequorum.test")).status).toBe(101);
   });
@@ -141,7 +141,7 @@ describe("stanza in tempo reale", () => {
     const roomId = await creaStanza();
     const stanza = env.ROOM.get(env.ROOM.idFromString(roomId));
     const [anna] = await faiEntrare(roomId, 1);
-    const esiste = async () => (await exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`))).status !== 404;
+    const esiste = async () => (await exports.default.fetch(new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`))).status !== 404;
     expect(await runDurableObjectAlarm(stanza)).toBe(true);
     expect(await esiste(), "c'è ancora Anna").toBe(true);
     anna.chiudi();

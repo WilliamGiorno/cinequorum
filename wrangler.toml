@@ -4,8 +4,8 @@ compatibility_date = "2026-12-01"
 preview_urls = false
 workers_dev = false
 
-# The site is served on its own subdomain; the rest of williamgiorno.dev is someone else's Worker.
-routes = [{ pattern = "cinequorum.williamgiorno.dev", custom_domain = true }]
+# The app lives under a path: williamgiorno.dev itself belongs to another Worker.
+routes = [{ pattern = "williamgiorno.dev/cinequorum*", zone_name = "williamgiorno.dev" }]
 
 # GSAP is served from our own domain but never committed: its licence is not MIT (see README).
 [build]
@@ -14,12 +14,13 @@ command = "cp node_modules/gsap/dist/gsap.min.js frontend/gsap.min.js"
 [observability]
 enabled = true
 
-# Static Assets: frontend/ is served as is. Only /api/* runs the Worker first.
+# Static Assets: frontend/ is served as is. Only the API runs the Worker first.
 [assets]
 directory = "frontend"
+base_path = "/cinequorum"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/cinequorum/api/*"]
 
 # One Durable Object per room: its state (config, deck, votes) lives in SQLite.
 [[durable_objects.bindings]]
