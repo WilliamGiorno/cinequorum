@@ -230,7 +230,7 @@ button.marchio { min-height: 44px; }
 .campo { display: grid; gap: 8px; margin-top: 26px; font-size: 15px; color: var(--tenue); }
 .campo input, .anni select {
   height: 52px; padding: 0 16px; border-radius: 12px;
-  border: 1px solid rgba(169, 176, 194, 0.3); background: var(--pavimento); color: var(--avorio);
+  border: 1px solid rgba(169, 176, 194, 0.55); background: var(--pavimento); color: var(--avorio);
   font-size: 17px; width: 100%;
 }
 .campo input::placeholder { color: #7C849A; }

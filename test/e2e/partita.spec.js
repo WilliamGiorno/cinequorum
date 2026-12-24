@@ -133,6 +133,53 @@ test("«Guardiamo questo» chiude la serata per tutti, «Torna in sala» la riap
   await chiudi(host, ospite);
 });
 
+test("il film sullo schermo non cambia sotto il dito quando gli altri fanno match, e il match si vede", async ({ browser }) => {
+  const { host, ospite, link } = await salaPerDue(browser);
+  const terzo = await apriGiocatore(browser);
+  await entra(terzo, link, "Bea");
+  await expect(poltrone(terzo.pagina)).toHaveCount(3);
+
+  await vota(host.pagina, "Sì");
+  await vota(ospite.pagina, "Sì");
+  await expect(terzo.pagina.locator("#avviso")).toHaveText("Match: «Alien», 2 sì su 3. È in programma.");
+  await expect(titolo(terzo.pagina, "Alien"), "Bea lo stava guardando").toBeVisible();
+  await expect(terzo.pagina.getByRole("button", { name: "Veto" }), "ha già vinto").toBeDisabled();
+  await vota(terzo.pagina, "Sì");
+  await expect(titolo(terzo.pagina, "Il Grande Lebowski"), "il sì è andato al film giusto").toBeVisible();
+  await expect(terzo.pagina.getByRole("button", { name: "Riavvolgi" }), "un match non si annulla").toBeDisabled();
+
+  // un film ancora coperto invece esce dal mazzo senza farsi vedere
+  for (const { pagina } of [host, ospite]) await pagina.getByRole("button", { name: "Continua a votare" }).click();
+  for (const { pagina } of [host, ospite]) await vota(pagina, "No");
+  const coperto = await terzo.pagina.locator('.card[data-pos="sotto"] .titolo').textContent();
+  for (const { pagina } of [host, ospite]) await vota(pagina, "Sì");
+  await expect(terzo.pagina.locator("#avviso")).toContainText(`Match: «${coperto}»`);
+  await expect(titolo(terzo.pagina, "Il Grande Lebowski")).toBeVisible();
+  await expect(terzo.pagina.locator('.card[data-pos="sotto"] .titolo')).not.toHaveText(coperto);
+  expect([...host.errori, ...ospite.errori, ...terzo.errori]).toEqual([]);
+  await chiudi(host, ospite, terzo);
+});
+
+test("senza rete lo si dice subito, in sala e aprendo una stanza", async ({ browser }) => {
+  const { host, ospite } = await salaPerDue(browser);
+  await ospite.contesto.setOffline(true);
+  await expect(ospite.pagina.getByText("Connessione persa")).toBeVisible();
+  await expect(ospite.pagina.getByRole("button", { name: "Sì", exact: true })).toBeDisabled();
+  await ospite.contesto.setOffline(false);
+  await expect(ospite.pagina.getByRole("button", { name: "Sì", exact: true })).toBeEnabled();
+  await expect(ospite.pagina.getByText("Connessione persa")).toBeHidden();
+  await chiudi(host, ospite);
+
+  const solo = await apriGiocatore(browser);
+  await solo.pagina.goto("/");
+  await solo.pagina.getByRole("button", { name: "Apri una stanza" }).click();
+  await nome(solo.pagina).fill("Marco");
+  await solo.contesto.setOffline(true);
+  await solo.pagina.getByRole("button", { name: "Apri la stanza" }).click();
+  await expect(solo.pagina.getByText("Non riesco ad aprire la stanza: controlla la rete e riprova.")).toBeVisible();
+  await chiudi(solo);
+});
+
 test("riavvolgi ritira il voto, il veto resta dopo un ricaricamento", async ({ browser }) => {
   const { host, ospite, link } = await salaPerDue(browser);
 

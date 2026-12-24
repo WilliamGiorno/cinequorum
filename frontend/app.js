@@ -66,6 +66,10 @@ function formaDi(m) {
   const disegno = FORME[FORME_GENERE[m.tag]] || FORME.alien;
   return `<svg class="forma" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" fill="currentColor" color="#F3EEE4" aria-hidden="true">${disegno}</svg>`;
 }
+// una locandina che non arriva lascia il fondo colorato, non l'icona dell'immagine rotta
+document.addEventListener("error", ({ target }) => {
+  if (target instanceof HTMLImageElement && target.classList.contains("poster")) target.remove();
+}, true);
 /** @param {{ tag: string }} m */
 function stileFoto(m) { const [a, b] = fotoDi(m); return `--a:${a};--b:${b}`; }
 
@@ -329,7 +333,8 @@ function initCreateRoomForm() {
     nota.classList.remove("is-warning");
     nota.textContent = "Preparo il mazzo…";
     try {
-      const risposta = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+      const risposta = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) })
+        .catch(() => { throw new Error("Non riesco ad aprire la stanza: controlla la rete e riprova."); });
       const esito = await risposta.json().catch(() => ({}));
       if (!risposta.ok) throw new Error(esito.errore ?? "Non riesco a creare la stanza: riprova.");
       cambiaStanza(esito.roomId);
@@ -507,7 +512,8 @@ const sala = {
   timerRete: undefined,
 };
 
-const pendenti = () => CQMazzo.daVotare(state.deck, state.matches);
+// il film sullo schermo si vota comunque, anche se intanto è andato in programma: non cambia mai sotto il dito
+const pendenti = () => CQMazzo.daVotare(state.deck, state.matches.filter((m) => m !== sala.corrente));
 const cardSotto = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sotto"]'));
 const cardSopra = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sopra"]'));
 
@@ -611,14 +617,18 @@ function monta() {
   return el;
 }
 
-// Un film vinto grazie ai voti degli altri lascia lo schermo: non c'è più niente da votare.
+// Un film vinto grazie ai voti degli altri esce dal mazzo, ma solo se è ancora coperto.
 function togliVinti() {
   if (sala.matchAperto) return; // ci ripensa chiudiMatch
   if (spareggioAperto()) return;
   if (!$("#fine").hidden) return mostraFine(); // chi ha già finito scopre il match appena arriva
-  const vinto = [cardSopra(), cardSotto()].some((card) => card && state.matches.some((m) => m.id === Number(card.dataset.id)));
-  if (vinto) entra(monta());
-  else updateStats();
+  const sotto = cardSotto();
+  if (sotto && state.matches.some((m) => m.id === Number(sotto.dataset.id))) {
+    gsap.killTweensOf(sotto);
+    sotto.remove();
+    aggiungiSotto();
+  }
+  updateStats();
 }
 
 // Un'entrata sola: la card sale al suo posto. Niente opacità da zero, il contenuto c'è subito.
@@ -661,14 +671,14 @@ const RETE_PERSA = "Connessione persa: mi ricollego…";
 /** @type {number | undefined} */
 let timerAvviso;
 /** Un avviso che se ne va da solo. @param {string} testo */
-function avvisaBreve(testo) {
+function avvisaBreve(testo, durata = 2600) {
   avvisa(testo);
   clearTimeout(timerAvviso);
   timerAvviso = setTimeout(() => {
     if ($("#avviso").textContent !== testo) return;
     const senzaRete = inStanza() && !sala.collegata && !sala.assente;
     avvisa(senzaRete ? RETE_PERSA : "");
-  }, 2600);
+  }, durata);
 }
 
 function chiudiBenvenuto() {
@@ -702,7 +712,7 @@ function registra(status) {
   const via = cardSopra();
   if (via) { via.dataset.pos = "via"; via.style.pointerEvents = "none"; }
   film.status = status;
-  sala.ultimo = { film, match: false, dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
+  sala.ultimo = { film, match: state.matches.includes(film), dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
   invia({ tipo: "swipe", movieId: film.id, decisione: status });
 
   const r = ridotto();
@@ -731,11 +741,11 @@ function vota(si) {
 function vetoCurrent() {
   const card = cardSopra();
   const film = sala.corrente;
-  if (occupato() || !sala.swipe || !sala.swipe.attivo || !card || !film) return;
+  if (occupato() || !sala.swipe || !sala.swipe.attivo || !card || !film || state.matches.includes(film)) return;
   sala.swipe.disattiva();
   gsap.killTweensOf(card);
   gsap.to(card, { y: 40, scale: 0.92, opacity: 0, duration: ridotto() ? 0.15 : 0.3, ease: "power2.out", onComplete: () => card.remove() });
-  avvisaBreve(`«${film.title}» è escluso per tutti. Con Riavvolgi ci ripensi.`);
+  avvisaBreve(`«${film.title}» non può più vincere. Con Riavvolgi ci ripensi.`);
   registra("vetoed");
 }
 
@@ -789,18 +799,21 @@ function connettiStanza() {
   state.ws = ws;
   ws.addEventListener("open", presentatiInSala);
   ws.addEventListener("message", (evento) => riceviMessaggio(/** @type {MessaggioServer} */ (JSON.parse(evento.data))));
-  ws.addEventListener("close", async () => {
-    if (state.ws !== ws) return;
-    state.ws = null;
-    const maiEntrati = !sala.collegata;
-    scollega();
-    avvisa(RETE_PERSA);
-    sala.timerRete = setTimeout(connettiStanza, Math.min(15_000, 1000 * 2 ** sala.tentativi++));
-    if (!maiEntrati) return;
-    // un WebSocket rifiutato non dice perché: la stessa richiesta senza upgrade sì
-    const risposta = await fetch(`/api/rooms/${state.roomId}/ws`).catch(() => null);
-    if (risposta?.status === 404 && document.body.classList.contains("in-sala")) mostraStanzaAssente();
-  });
+  ws.addEventListener("close", () => perdiCollegamento(ws));
+}
+
+/** @param {WebSocket} ws */
+async function perdiCollegamento(ws) {
+  if (state.ws !== ws) return;
+  state.ws = null;
+  const maiEntrati = !sala.collegata;
+  scollega();
+  avvisa(RETE_PERSA);
+  sala.timerRete = setTimeout(connettiStanza, Math.min(15_000, 1000 * 2 ** sala.tentativi++));
+  if (!maiEntrati) return;
+  // un WebSocket rifiutato non dice perché: la stessa richiesta senza upgrade sì
+  const risposta = await fetch(`/api/rooms/${state.roomId}/ws`).catch(() => null);
+  if (risposta?.status === 404 && document.body.classList.contains("in-sala")) mostraStanzaAssente();
 }
 
 function mostraStanzaAssente() {
@@ -832,6 +845,13 @@ function ricollegaSubito() {
 }
 document.addEventListener("visibilitychange", ricollegaSubito);
 window.addEventListener("online", ricollegaSubito);
+// senza rete il WebSocket può restare «aperto» per minuti: lo si chiude appena il telefono lo dice
+window.addEventListener("offline", () => {
+  const ws = state.ws;
+  if (!ws) return;
+  perdiCollegamento(ws);
+  ws.close();
+});
 
 /** @param {MessaggioClient} messaggio */
 function invia(messaggio) {
@@ -914,7 +934,7 @@ function riceviMatch(movieId, si, membri) {
 
   const mioVoto = sala.ultimo && sala.ultimo.film.id === movieId ? sala.ultimo : null;
   if (!mioVoto) {
-    $("#annuncio").textContent = `Match: ${film.title}, ${si} sì su ${membri}.`;
+    avvisaBreve(`Match: «${film.title}», ${si} sì su ${membri}. È in programma.`, 4000);
     togliVinti();
     return;
   }
@@ -1131,7 +1151,7 @@ const vociBiglietto = (film) => film
 function renderMatches() {
   $("#n-match").textContent = String(state.matches.length);
   $("#apri-programma").hidden = state.matches.length === 0;
-  $("#match-list").innerHTML = vociBiglietto(state.matches);
+  $("#match-list").innerHTML = vociBiglietto(perVoti());
   if (schermataAttiva("view-summary")) renderSummary();
 }
 
@@ -1142,6 +1162,7 @@ function updateStats() {
   $pulsante("#btn-rewind").disabled = !annullabile;
   const finito = daVotare.size === 0;
   $pulsante("#btn-rent").disabled = $pulsante("#btn-pass").disabled = $pulsante("#btn-veto").disabled = finito || !sala.collegata || spareggioAperto();
+  if (sala.corrente && state.matches.includes(sala.corrente)) $pulsante("#btn-veto").disabled = true; // ha già vinto
 }
 
 function mostraFine() {
