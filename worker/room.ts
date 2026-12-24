@@ -23,6 +23,15 @@ interface Spareggio {
   esito: { vincitore: number; sorteggio: boolean } | null;
 }
 
+/** La serata chiusa. Gli uid non escono mai dalla stanza. Le stanze più vecchie hanno solo film e nome. */
+interface SerataSalvata {
+  movieId: number;
+  da: string;
+  uid?: string;
+  /** Chi era già entrato: chi arriva dopo la vede ma non la riapre. */
+  presenti?: string[];
+}
+
 const LIMITE_MESSAGGIO = 2048;
 const MIN_MEMBRI = 2; // da soli non si decide: niente match né spareggio
 const MAX_MEMBRI = 20;
@@ -117,13 +126,18 @@ export class Room extends DurableObject<Env> {
     if (dati.tipo === "conferma") {
       if (!this.haVinto(dati.movieId)) return invia(ws, { tipo: "errore", motivo: "Questo film non è in programma." });
       // due conferme quasi insieme: vale la prima, e chi arriva dopo riceve quella
-      if (!serata) this.ctx.storage.kv.put("serata", { movieId: dati.movieId, da: partecipante.nome } satisfies Serata);
+      if (!serata) {
+        const presenti = this.ctx.storage.sql.exec<{ uid: string }>("SELECT uid FROM members").toArray().map(({ uid }) => uid);
+        this.ctx.storage.kv.put("serata", { movieId: dati.movieId, da: partecipante.nome, uid: partecipante.uid, presenti } satisfies SerataSalvata);
+      }
       return this.aggiornaTutti();
     }
     if (dati.tipo === "riapri") {
       // intanto qualcuno può aver confermato un altro film: quello non si tocca
-      if (serata?.movieId === dati.movieId) this.ctx.storage.kv.delete("serata");
-      return this.aggiornaTutti();
+      if (serata?.movieId !== dati.movieId) return this.aggiornaTutti();
+      if (!serataPer(serata, partecipante.uid)?.riapribile) return invia(ws, { tipo: "errore", motivo: "La scelta la riapre solo chi c'era." });
+      this.ctx.storage.kv.delete("serata");
+      return this.aggiornaTutti(undefined, false, partecipante.nome);
     }
     if (serata) return; // a serata chiusa non si vota: prima si riapre
     if (dati.tipo === "procedi") {
@@ -210,7 +224,12 @@ export class Room extends DurableObject<Env> {
     const tuoi = this.ctx.storage.sql
       .exec<{ movie_id: number; decision: Decisione }>("SELECT movie_id, decision FROM votes WHERE uid = ?", partecipante.uid)
       .toArray();
-    const match = this.ctx.storage.sql.exec<{ movie_id: number; si: number; membri: number }>("SELECT movie_id, si, membri FROM matches").toArray();
+    // in ordine di arrivo, uguale per tutti: la tabella li tiene in ordine di id
+    const ordine = this.ctx.storage.kv.get<number[]>("ordineMatch") ?? [];
+    const match = this.ctx.storage.sql
+      .exec<{ movie_id: number; si: number; membri: number }>("SELECT movie_id, si, membri FROM matches")
+      .toArray()
+      .sort((a, b) => ordine.indexOf(a.movie_id) - ordine.indexOf(b.movie_id));
     invia(ws, {
       tipo: "stanza",
       mode: configurazione.mode,
@@ -221,26 +240,32 @@ export class Room extends DurableObject<Env> {
       match: match.map((riga) => ({ movieId: riga.movie_id, si: riga.si, membri: riga.membri })),
       tuoi: Object.fromEntries(tuoi.map((riga) => [String(riga.movie_id), riga.decision])),
       spareggio: this.statoSpareggio(configurazione.mazzo)?.(partecipante.uid) ?? null,
-      serata: this.serata(),
+      serata: serataPer(this.serata(), partecipante.uid),
     });
     this.aggiornaTutti(ws);
   }
 
-  /** Se il titolo ha raggiunto la soglia, non ha veti e non è già un match, lo registra e lo annuncia a tutti. */
+  /** Se il titolo ha raggiunto la soglia e non ha veti lo registra e lo annuncia a tutti. Se è già un match, un sì in più cambia solo il conteggio. */
   private provaMatch(movieId: number, modo: Modo): void {
-    const giaMatch = this.ctx.storage.sql.exec("SELECT 1 FROM matches WHERE movie_id = ?", movieId).toArray().length > 0;
-    if (giaMatch) return;
+    const [vinto] = this.ctx.storage.sql.exec<{ si: number; membri: number }>("SELECT si, membri FROM matches WHERE movie_id = ?", movieId).toArray();
     const { si, veti } = this.ctx.storage.sql
       .exec<{ si: number; veti: number }>(
         "SELECT COUNT(CASE WHEN decision = 'rented' THEN 1 END) AS si, COUNT(CASE WHEN decision = 'vetoed' THEN 1 END) AS veti FROM votes WHERE movie_id = ?",
         movieId,
       )
       .one();
+    if (vinto) {
+      if (si <= vinto.si) return;
+      const membri = Math.max(si, vinto.membri); // chi è entrato dopo può aver detto sì: mai «3 sì su 2»
+      this.ctx.storage.sql.exec("UPDATE matches SET si = ?, membri = ? WHERE movie_id = ?", si, membri, movieId);
+      return this.inviaATutti({ tipo: "match", movieId, si, membri });
+    }
     if (veti > 0) return;
     const membri = this.membri();
     if (!isMatch({ modo, si, membri })) return;
 
     this.ctx.storage.sql.exec("INSERT INTO matches (movie_id, si, membri) VALUES (?, ?, ?)", movieId, si, membri);
+    this.ctx.storage.kv.put("ordineMatch", [...(this.ctx.storage.kv.get<number[]>("ordineMatch") ?? []), movieId]);
     this.inviaATutti({ tipo: "match", movieId, si, membri });
   }
 
@@ -288,8 +313,8 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Il film confermato per stasera, o null finché la sala è aperta. */
-  private serata(): Serata | null {
-    return this.ctx.storage.kv.get<Serata>("serata") ?? null;
+  private serata(): SerataSalvata | null {
+    return this.ctx.storage.kv.get<SerataSalvata>("serata") ?? null;
   }
 
   /** Il film è in programma: per un match, o per lo spareggio. */
@@ -326,7 +351,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Chi c'è, i conteggi e lo spareggio, a tutti quelli entrati. `esce`: `escludi` sta lasciando la sala. */
-  private aggiornaTutti(escludi?: WebSocket, esce = false): void {
+  private aggiornaTutti(escludi?: WebSocket, esce = false, riapertaDa?: string): void {
     const uscente = esce ? escludi : undefined;
     const partecipanti = this.nomi(uscente);
     const conteggi = this.conteggi();
@@ -336,7 +361,14 @@ export class Room extends DurableObject<Env> {
     for (const socket of this.ctx.getWebSockets()) {
       const partecipante = socket.deserializeAttachment() as Partecipante | null;
       if (socket !== escludi && partecipante) {
-        invia(socket, { tipo: "aggiornamento", partecipanti, conteggi, spareggio: spareggio?.(partecipante.uid) ?? null, serata });
+        invia(socket, {
+          tipo: "aggiornamento",
+          partecipanti,
+          conteggi,
+          spareggio: spareggio?.(partecipante.uid) ?? null,
+          serata: serataPer(serata, partecipante.uid),
+          riapertaDa,
+        });
       }
     }
   }
@@ -371,6 +403,11 @@ export class Room extends DurableObject<Env> {
       if (socket !== escludi && socket.deserializeAttachment()) invia(socket, messaggio);
     }
   }
+}
+
+/** La serata come la vede una persona, senza gli uid degli altri. */
+function serataPer(serata: SerataSalvata | null, uid: string): Serata | null {
+  return serata && { movieId: serata.movieId, da: serata.da, tua: serata.uid === uid, riapribile: serata.presenti?.includes(uid) ?? true };
 }
 
 /** Il messaggio del client, se ha la forma giusta. Il resto si scarta. */

@@ -29,7 +29,7 @@ Il voto è segreto: nessuno vede mai chi ha detto no. Il match scatta appena la 
 2. Si manda il link al gruppo.
 3. Gli altri scrivono solo il nome ed entrano.
 4. Tutti votano sì o no sugli stessi 20 film, con un veto e un «riavvolgi».
-5. Al match si spengono le luci e il film resta sullo schermo, con la piattaforma su cui si vede. «Guardiamo questo» lo conferma per tutti.
+5. Al match si spengono le luci a tutta la sala, anche a chi non ha votato per ultimo, e il film resta sullo schermo, con la piattaforma su cui si vede. «Guardiamo questo» lo conferma per tutti.
 6. A fine mazzo: riepilogo, oppure spareggio se nessun film ha vinto.
 
 ## Capabilities and Constraints

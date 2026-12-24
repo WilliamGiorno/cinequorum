@@ -88,11 +88,11 @@
   }
 
   /**
-   * Lo stesso in due parole, per la card. Vuoto se non lo sappiamo.
+   * Lo stesso in due parole, per la card.
    * @param {{ dove?: Disponibilita }} film
    */
   function doveBreve({ dove }) {
-    return dove?.streaming[0] ?? (dove?.pagamento.length ? "A pagamento" : "");
+    return dove?.streaming[0] ?? (dove?.pagamento.length ? "A pagamento" : "Non si sa dove");
   }
 
   const api = { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro, riepilogoAnni, votoAffidabile, testoDove, doveBreve };

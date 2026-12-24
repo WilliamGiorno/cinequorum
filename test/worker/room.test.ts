@@ -403,6 +403,34 @@ describe("soglia sui membri della stanza", () => {
   });
 });
 
+describe("dopo il match", () => {
+  it("unSiInRitardoCambiaSoloIlConteggio", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 3);
+    await vota(membri[0], "rented", 1);
+    await vota(membri[1], "rented", 2);
+    expect(await membri[2].attendiTipo("match")).toMatchObject({ si: 2, membri: 3 });
+    const da = membri[0].messaggi.length;
+    await vota(membri[2], "rented", 3);
+    expect(await membri[0].attendiTipo("match", da)).toEqual({ tipo: "match", movieId: 201, si: 3, membri: 3 });
+    const [tardi] = await faiEntrare(roomId, 1, 3);
+    expect((await tardi.attendiTipo("stanza")).match).toEqual([{ movieId: 201, si: 3, membri: 3 }]);
+    await vota(tardi, "rented", 4);
+    await vi.waitFor(() => expect(membri[0].messaggi.filter((m) => m.tipo === "match").at(-1)).toMatchObject({ si: 4, membri: 4 }));
+  });
+
+  it("iMatchArrivanoATuttiNelloStessoOrdine", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 2);
+    for (const film of [202, 201]) {
+      await vota(membri[0], "rented", 1, film);
+      await vota(membri[1], "rented", 2, film);
+    }
+    const [tardi] = await faiEntrare(roomId, 1, 2);
+    expect(((await tardi.attendiTipo("stanza")).match as { movieId: number }[]).map((m) => m.movieId)).toEqual([202, 201]);
+  });
+});
+
 describe("voti annullati e veti", () => {
   const conteggio = (m: { [chiave: string]: unknown }, movieId = "201") => (m.conteggi as Record<string, unknown> | undefined)?.[movieId];
 
@@ -580,9 +608,10 @@ describe("spareggio a mazzo finito", () => {
 });
 
 describe("la serata si chiude per tutti", () => {
-  type Serata = { movieId: number; da: string } | null;
+  type Serata = { movieId: number; da: string; tua: boolean; riapribile: boolean } | null;
   const serata = (client: Client) => client.messaggi.filter((m) => "serata" in m).at(-1)?.serata as Serata;
-  const attendiSerata = (client: Client, attesa: Serata) => vi.waitFor(() => expect(serata(client)).toEqual(attesa));
+  const attendiSerata = (client: Client, attesa: Partial<NonNullable<Serata>> | null) =>
+    vi.waitFor(() => (attesa ? expect(serata(client)).toMatchObject(attesa) : expect(serata(client)).toBeNull()));
 
   /** Due persone con due film in programma. */
   async function dueFilmInProgramma() {
@@ -598,13 +627,13 @@ describe("la serata si chiude per tutti", () => {
   it("unaConfermaArrivaATuttiEAChiSiRicollegaColNomeDiChiHaScelto", async () => {
     const { roomId, anna, bruno } = await dueFilmInProgramma();
     anna.invia({ tipo: "conferma", movieId: 202 });
-    await attendiSerata(anna, { movieId: 202, da: "Membro 0" });
-    await attendiSerata(bruno, { movieId: 202, da: "Membro 0" });
+    await attendiSerata(anna, { movieId: 202, da: "Membro 0", tua: true });
+    await attendiSerata(bruno, { movieId: 202, da: "Membro 0", tua: false });
 
     bruno.chiudi();
     const [rientrato, nuovo] = await faiEntrare(roomId, 2, 1);
-    expect(serata(rientrato)).toEqual({ movieId: 202, da: "Membro 0" });
-    expect(serata(nuovo), "anche chi entra dopo").toEqual({ movieId: 202, da: "Membro 0" });
+    expect(serata(rientrato)).toEqual({ movieId: 202, da: "Membro 0", tua: false, riapribile: true });
+    expect(serata(nuovo), "chi entra dopo la vede, ma non la riapre").toEqual({ movieId: 202, da: "Membro 0", tua: false, riapribile: false });
     expect(JSON.stringify(nuovo.messaggi), "il nome sì, l'id no").not.toContain("uid-membro");
   });
 
@@ -614,9 +643,10 @@ describe("la serata si chiude per tutti", () => {
     bruno.invia({ tipo: "conferma", movieId: 202 });
     await vi.waitFor(() => expect(bruno.messaggi.filter((m) => m.serata)).toHaveLength(2));
     const [vincente] = bruno.messaggi.filter((m) => m.serata).map((m) => m.serata as Serata);
-    await attendiSerata(anna, vincente);
-    await attendiSerata(bruno, vincente);
-    expect([{ movieId: 201, da: "Membro 0" }, { movieId: 202, da: "Membro 1" }]).toContainEqual(vincente);
+    const { movieId, da } = vincente!;
+    await attendiSerata(anna, { movieId, da });
+    await attendiSerata(bruno, { movieId, da });
+    expect([{ movieId: 201, da: "Membro 0" }, { movieId: 202, da: "Membro 1" }]).toContainEqual({ movieId, da });
   });
 
   it("riaprireValePerTuttiMaNonToccaUnaConfermaPiuRecente", async () => {
@@ -625,11 +655,32 @@ describe("la serata si chiude per tutti", () => {
     await attendiSerata(bruno, { movieId: 201, da: "Membro 0" });
     bruno.invia({ tipo: "riapri", movieId: 201 });
     await attendiSerata(anna, null);
+    expect(anna.messaggi.at(-1)?.riapertaDa, "si sa chi è stato").toBe("Membro 1");
     bruno.invia({ tipo: "conferma", movieId: 202 });
     await attendiSerata(anna, { movieId: 202, da: "Membro 1" });
     const da = anna.messaggi.length;
     anna.invia({ tipo: "riapri", movieId: 201 }); // un tocco vecchio
-    expect((await anna.attendiTipo("aggiornamento", da)).serata).toEqual({ movieId: 202, da: "Membro 1" });
+    expect((await anna.attendiTipo("aggiornamento", da)).serata).toMatchObject({ movieId: 202, da: "Membro 1" });
+  });
+
+  it("chiEntraASerataChiusaNonLaRiapre", async () => {
+    const { roomId, anna, bruno } = await dueFilmInProgramma();
+    anna.invia({ tipo: "conferma", movieId: 201 });
+    await attendiSerata(bruno, { movieId: 201 });
+    const [zoe] = await faiEntrare(roomId, 1, 5);
+    zoe.invia({ tipo: "riapri", movieId: 201 });
+    expect((await zoe.attendiTipo("errore")).motivo).toBe("La scelta la riapre solo chi c'era.");
+    expect(serata(bruno)).toMatchObject({ movieId: 201, da: "Membro 0" });
+  });
+
+  it("dueOmonimiNonLeggonoTuttiEDueConfermatoDaTe", async () => {
+    const { roomId, anna } = await dueFilmInProgramma();
+    const omonimo = await collegaClient(roomId);
+    omonimo.invia({ tipo: "join", uid: "uid-omonimo-0009", nome: "Membro 0" });
+    await omonimo.attendiTipo("stanza");
+    anna.invia({ tipo: "conferma", movieId: 201 });
+    await attendiSerata(anna, { da: "Membro 0", tua: true });
+    await attendiSerata(omonimo, { da: "Membro 0", tua: false });
   });
 
   it("siConfermaSoloUnFilmInProgrammaEASerataChiusaNonSiVota", async () => {

@@ -49,8 +49,8 @@ test("dove si vede: prima l'abbonamento, poi il noleggio, e se non si sa lo si d
     [{ streaming: ["Netflix", "NOW", "HBO Max"], pagamento: [] }, "Su Netflix, NOW e altri", "Netflix"],
     [{ streaming: [], pagamento: ["Apple TV"] }, "A pagamento su Apple TV", "A pagamento"],
     [{ streaming: [], pagamento: ["Apple TV", "CHILI"] }, "A pagamento su Apple TV e altri", "A pagamento"],
-    [{ streaming: [], pagamento: [] }, "Non risulta su nessuna piattaforma", ""],
-    [undefined, "Non sappiamo dove si vede", ""],
+    [{ streaming: [], pagamento: [] }, "Non risulta su nessuna piattaforma", "Non si sa dove"],
+    [undefined, "Non sappiamo dove si vede", "Non si sa dove"],
   ];
   for (const [dove, frase, breve] of casi) {
     assert.equal(testoDove({ dove }), frase);

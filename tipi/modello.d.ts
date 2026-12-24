@@ -84,6 +84,10 @@ export interface Match {
 export interface Serata {
   movieId: number;
   da: string;
+  /** L'ha confermato chi riceve il messaggio: il nome non basta, in sala possono esserci due Marco. */
+  tua: boolean;
+  /** Chi riceve era già in sala quando è stata chiusa: solo lui può riaprirla. */
+  riapribile: boolean;
 }
 
 /** Messaggi dal client alla stanza (WebSocket). */
@@ -97,7 +101,7 @@ export type MessaggioClient =
   | { tipo: "procedi" }
   /** «Guardiamo questo»: vale la prima, e chiude la serata per tutti. */
   | { tipo: "conferma"; movieId: number }
-  /** «Torna in sala» a serata chiusa: si riapre per tutti, se il film confermato è ancora quello. */
+  /** «Torna in sala» a serata chiusa: si riapre per tutti, se c'eri quando è stata chiusa e il film è ancora quello. */
   | { tipo: "riapri"; movieId: number };
 
 /** Messaggi dalla stanza al client (WebSocket). */
@@ -115,6 +119,15 @@ export type MessaggioServer =
       spareggio: StatoSpareggio | null;
       serata: Serata | null;
     }
-  | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio>; spareggio: StatoSpareggio | null; serata: Serata | null }
+  | {
+      tipo: "aggiornamento";
+      partecipanti: string[];
+      conteggi: Record<string, Conteggio>;
+      spareggio: StatoSpareggio | null;
+      serata: Serata | null;
+      /** Il nome di chi ha appena riaperto la scelta. */
+      riapertaDa?: string;
+    }
+  /** Un film ha fatto match, o a un film già vinto si è aggiunto un sì. */
   | { tipo: "match"; movieId: number; si: number; membri: number }
   | { tipo: "errore"; motivo: string };
