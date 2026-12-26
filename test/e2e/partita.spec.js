@@ -304,7 +304,63 @@ test("se la linea muore in silenzio lo si dice, e un voto o una conferma persi n
   await expect(host.pagina.getByText("Connessione persa")).toBeVisible();
   rete.muta = false;
   await expect(host.pagina.getByText("La conferma non è partita: riprova.")).toBeVisible();
+
+  await host.pagina.evaluate(() => showScreen("view-summary"));
+  rete.muta = true;
+  await host.pagina.locator("#view-summary").getByRole("button", { name: /Guardiamo questo/ }).click();
+  await expect(host.pagina.getByText("Connessione persa")).toBeVisible();
+  rete.muta = false;
+  await expect(host.pagina.getByText("La conferma non è partita: riprova."), "anche dal riepilogo").toBeVisible();
   await chiudi(host, ospite);
+});
+
+test("tornando sull'app una linea morta si rifà, e il match arriva", async ({ browser }) => {
+  const { host, ospite, rete } = await salaPerDue(browser);
+  await vota(host.pagina, "Sì");
+  await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
+  await expect.poll(() => host.pagina.evaluate(() => sala.timerRisposta)).toBeUndefined();
+  rete.muta = true;
+  await vota(ospite.pagina, "Sì");
+  await expect(ospite.pagina.locator("#p-titolo")).toHaveText("Alien");
+  await host.pagina.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(host.pagina.getByText("Connessione persa")).toBeVisible();
+  rete.muta = false;
+  await expect(host.pagina.locator("#p-titolo")).toHaveText("Alien");
+  await chiudi(host, ospite);
+});
+
+test("Indietro fino a un invito porta nella stanza dell'invito", async ({ browser }) => {
+  const host = await apriGiocatore(browser);
+  const ospite = await apriGiocatore(browser);
+  const invito = await creaStanza(host);
+  await ospite.pagina.goto(invito);
+  await ospite.pagina.getByRole("button", { name: "CineQuorum" }).or(ospite.pagina.locator("#btn-join-back")).first().click();
+  expect(await creaStanza(ospite, { ricarica: false })).not.toBe(invito);
+  for (let i = 0; i < 3; i++) await ospite.pagina.goBack();
+  await expect(ospite.pagina).toHaveURL(invito);
+  await nome(ospite.pagina).fill("Giulia");
+  await ospite.pagina.getByRole("button", { name: "Entra in sala" }).click();
+  await expect(poltrone(host.pagina)).toHaveCount(2);
+  await expect(ospite.pagina).toHaveURL(invito);
+  await chiudi(host, ospite);
+});
+
+test("a sala piena lo si dice, con una via d'uscita", async ({ browser }) => {
+  const host = await apriGiocatore(browser);
+  const link = await creaStanza(host);
+  const { pagina, contesto } = await apriGiocatore(browser);
+  await pagina.routeWebSocket(/\/ws$/, (ws) => ws.onMessage(() => ws.send(JSON.stringify({ tipo: "errore", codice: "piena", motivo: "La sala è piena: al massimo 20 persone." }))));
+  await entra({ pagina }, link, "Zoe");
+  await expect(pagina.getByRole("heading", { name: "Questa sala è piena" })).toBeVisible();
+  await pagina.getByRole("button", { name: "Torna alla home" }).click();
+  await expect(pagina.getByRole("button", { name: "Apri una stanza" })).toBeVisible();
+  await chiudi(host, { contesto });
+});
+
+test("un indirizzo sbagliato riporta alla home", async ({ page }) => {
+  await page.goto("./invito/?x=1");
+  await expect(page).toHaveURL(/\/cinequorum\/\?x=1$/);
+  await expect(page.getByRole("button", { name: "Apri una stanza" })).toBeVisible();
 });
 
 test("chi si era scollegato vede il match al rientro", async ({ browser }) => {
@@ -595,6 +651,9 @@ test("a mazzo finito senza match lo spareggio dà a tutti lo stesso film", async
   await host.pagina.getByRole("button", { name: "Alien" }).click();
   await expect(host.pagina.getByRole("button", { name: "Alien" })).toHaveAttribute("aria-pressed", "true");
   await expect(host.pagina.getByText("Manca ancora 1 persona a scegliere.")).toBeVisible();
+  await host.pagina.getByRole("button", { name: "Alien" }).click(); // di nuovo: il collegamento è sano
+  await host.pagina.waitForTimeout(5500);
+  await expect(host.pagina.getByText("Connessione persa")).toBeHidden();
   rete.giu = true;
   rete.cadi(); // l'host non c'è quando si decide: lo scopre al rientro
   await expect(ospite.pagina.locator("#fila .poltrona")).toHaveCount(1);

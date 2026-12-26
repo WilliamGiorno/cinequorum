@@ -168,10 +168,11 @@ describe("stanza in tempo reale", () => {
     const [anna, bruno] = await faiEntrare(await creaStanza("unanimita"), 2);
     await vota(anna, "passed", 1);
     const da = anna.messaggi.length;
+    const daBruno = bruno.messaggi.length;
     anna.invia({ tipo: "swipe", movieId: 201, decisione: "passed" });
+    await anna.attendiTipo("aggiornamento", da); // la risposta è solo per lei
     await vota(bruno, "passed", 2);
-    await anna.attendiTipo("aggiornamento", da);
-    expect(anna.messaggi.slice(da)).toHaveLength(1);
+    expect(bruno.messaggi.slice(daBruno)).toHaveLength(1);
   });
 
   it("joinRiceveloStatoConMazzoSenzaTokenTmdb", async () => {
@@ -323,6 +324,31 @@ describe("stanza in tempo reale", () => {
     expect((await bruno.attendiTipo("stanza")).conteggi).toEqual({});
     anna.chiudi();
     bruno.chiudi();
+  });
+});
+
+describe("un messaggio che non cambia niente ha comunque una risposta", () => {
+  it("votoRipetutoEPresenteRispondonoSoloAChiHaScritto", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    await vota(anna, "passed", 1);
+    await bruno.attendi((m) => m.tipo === "aggiornamento" && Object.keys(m.conteggi as object).length === 1);
+    const [primaAnna, primaBruno] = [anna.messaggi.length, bruno.messaggi.length];
+    anna.invia({ tipo: "swipe", movieId: 201, decisione: "passed" });
+    await anna.attendiTipo("aggiornamento", primaAnna);
+    anna.invia({ tipo: "presente" });
+    await anna.attendiTipo("aggiornamento", primaAnna + 1);
+    expect(bruno.messaggi).toHaveLength(primaBruno);
+  });
+
+  it("unIdComeConstructorNonHaGiaScelto", async () => {
+    const roomId = await creaStanza();
+    const [anna] = await faiEntrare(roomId, 1);
+    const furbo = await collegaClient(roomId);
+    furbo.invia({ tipo: "join", uid: "constructor", nome: "Furbo" });
+    await furbo.attendiTipo("stanza");
+    [anna, furbo].forEach((client, i) => [201, 202].forEach((movieId, j) => client.invia({ tipo: "swipe", movieId, decisione: i === j ? "rented" : "passed" })));
+    const ultimo = await anna.attendi((m) => (m.spareggio as { fase?: string } | null)?.fase === "scelta");
+    expect(ultimo.spareggio).toMatchObject({ mancano: 2 });
   });
 });
 

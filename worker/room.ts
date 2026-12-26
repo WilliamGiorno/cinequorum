@@ -112,7 +112,7 @@ export class Room extends DurableObject<Env> {
       const { entrati, presente } = this.ctx.storage.sql
         .exec<{ entrati: number; presente: number }>("SELECT COUNT(*) AS entrati, COALESCE(SUM(uid = ?), 0) AS presente FROM members", dati.uid)
         .one();
-      if (!presente && entrati >= MAX_MEMBRI) return invia(ws, { tipo: "errore", motivo: `La sala è piena: al massimo ${MAX_MEMBRI} persone.` });
+      if (!presente && entrati >= MAX_MEMBRI) return invia(ws, { tipo: "errore", codice: "piena", motivo: `La sala è piena: al massimo ${MAX_MEMBRI} persone.` });
       ws.serializeAttachment({ uid: dati.uid, nome: dati.nome.trim().slice(0, 24) } satisfies Partecipante);
       this.ctx.storage.sql.exec("INSERT OR IGNORE INTO members (uid) VALUES (?)", dati.uid);
       return this.mandaStato(ws);
@@ -122,6 +122,11 @@ export class Room extends DurableObject<Env> {
     if (!partecipante) return invia(ws, { tipo: "errore", motivo: "Entra in sala prima di votare." });
     const configurazione = await this.ctx.storage.get<ConfigurazioneStanza>("config");
     if (!configurazione) return;
+    if (dati.tipo === "presente") return this.aggiornaTutti(undefined, false, undefined, ws);
+    // il client aspetta sempre una risposta: se un messaggio non cambia niente lo si dice solo a lui.
+    // Chi credeva di aver ritirato dei voti riceve lo stato completo.
+    const senzaEffetto = () =>
+      dati.tipo === "rimescola" || dati.tipo === "annulla" ? this.mandaStato(ws) : this.aggiornaTutti(undefined, false, undefined, ws);
     const serata = this.serata();
     if (dati.tipo === "conferma") {
       if (!this.haVinto(dati.movieId)) return invia(ws, { tipo: "errore", motivo: "Questo film non è in programma." });
@@ -139,25 +144,25 @@ export class Room extends DurableObject<Env> {
       this.ctx.storage.kv.delete("serata");
       return this.aggiornaTutti(undefined, false, partecipante.nome);
     }
-    if (serata) return; // a serata chiusa non si vota: prima si riapre
+    if (serata) return senzaEffetto(); // a serata chiusa non si vota: prima si riapre
     if (dati.tipo === "procedi") {
       this.avanzaSpareggio(configurazione.mazzo, true);
       return this.aggiornaTutti();
     }
     const spareggio = this.ctx.storage.kv.get<Spareggio>("spareggio");
     if (dati.tipo === "scelta") {
-      if (spareggio?.esito) return; // un secondo tocco arrivato a cose fatte
+      if (spareggio?.esito) return senzaEffetto(); // un secondo tocco arrivato a cose fatte
       if (!spareggio || !spareggio.film.includes(dati.movieId)) {
         return invia(ws, { tipo: "errore", motivo: "Questa scelta non vale per lo spareggio." });
       }
-      if (spareggio.scelte[partecipante.uid] === dati.movieId) return;
+      if (spareggio.scelte[partecipante.uid] === dati.movieId) return senzaEffetto();
       spareggio.scelte[partecipante.uid] = dati.movieId;
       this.ctx.storage.kv.put("spareggio", spareggio);
       this.avanzaSpareggio(configurazione.mazzo);
       return this.aggiornaTutti();
     }
     // il mazzo è chiuso finché lo spareggio non decide: niente match a sorpresa
-    if (spareggio && !spareggio.esito) return;
+    if (spareggio && !spareggio.esito) return senzaEffetto();
     if (dati.tipo === "rimescola") {
       this.ctx.storage.sql.exec(
         "DELETE FROM votes WHERE uid = ? AND decision != 'vetoed' AND movie_id NOT IN (SELECT movie_id FROM matches)",
@@ -184,7 +189,7 @@ export class Room extends DurableObject<Env> {
     const [prima] = this.ctx.storage.sql
       .exec<{ decision: Decisione }>("SELECT decision FROM votes WHERE uid = ? AND movie_id = ?", partecipante.uid, dati.movieId)
       .toArray();
-    if (prima?.decision === dati.decisione) return;
+    if (prima?.decision === dati.decisione) return senzaEffetto();
 
     this.ctx.storage.sql.exec(
       "INSERT INTO votes (uid, movie_id, decision) VALUES (?, ?, ?) ON CONFLICT (uid, movie_id) DO UPDATE SET decision = excluded.decision",
@@ -278,7 +283,7 @@ export class Room extends DurableObject<Env> {
     const mancanti = this.ctx.storage.sql
       .exec<{ uid: string; votati: number }>("SELECT uid, (SELECT COUNT(*) FROM votes WHERE votes.uid = members.uid) AS votati FROM members")
       .toArray()
-      .filter(({ uid, votati }) => (spareggio ? !(uid in spareggio.scelte) : votati < film));
+      .filter(({ uid, votati }) => (spareggio ? !Object.hasOwn(spareggio.scelte, uid) : votati < film));
     const qualcunoHaFatto = !spareggio || Object.keys(spareggio.scelte).length > 0;
     return { mancano: mancanti.length, procedibile: mancanti.length > 0 && qualcunoHaFatto && !mancanti.some(({ uid }) => presenti.has(uid)) };
   }
@@ -344,21 +349,21 @@ export class Room extends DurableObject<Env> {
     if (this.haMatch()) return null;
     if (this.membri() < MIN_MEMBRI) return () => ({ fase: "solo" });
     const manca = this.chiManca(mazzo.length, spareggio, escludi);
-    if (spareggio) return (uid) => ({ fase: "scelta", ...manca, film: spareggio.film, tua: spareggio.scelte[uid] ?? null });
+    if (spareggio) return (uid) => ({ fase: "scelta", ...manca, film: spareggio.film, tua: Object.hasOwn(spareggio.scelte, uid) ? spareggio.scelte[uid] : null });
     // se manca solo chi è uscito e non c'è un film in gara, andare avanti senza non servirebbe
     const niente = manca.mancano === 0 || (manca.procedibile && this.finalisti(mazzo).length === 0);
     return () => (niente ? { fase: "niente" } : { fase: "attesa", ...manca });
   }
 
   /** Chi c'è, i conteggi e lo spareggio, a tutti quelli entrati. `esce`: `escludi` sta lasciando la sala. */
-  private aggiornaTutti(escludi?: WebSocket, esce = false, riapertaDa?: string): void {
+  private aggiornaTutti(escludi?: WebSocket, esce = false, riapertaDa?: string, solo?: WebSocket): void {
     const uscente = esce ? escludi : undefined;
     const partecipanti = this.nomi(uscente);
     const conteggi = this.conteggi();
     const mazzo = this.ctx.storage.kv.get<ConfigurazioneStanza>("config")?.mazzo ?? [];
     const spareggio = this.statoSpareggio(mazzo, uscente);
     const serata = this.serata();
-    for (const socket of this.ctx.getWebSockets()) {
+    for (const socket of solo ? [solo] : this.ctx.getWebSockets()) {
       const partecipante = socket.deserializeAttachment() as Partecipante | null;
       if (socket !== escludi && partecipante) {
         invia(socket, {
@@ -427,7 +432,7 @@ function leggiMessaggio(messaggio: string | ArrayBuffer): MessaggioClient | null
     return { tipo: "swipe", movieId: dati.movieId, decisione: dati.decisione as Decisione };
   }
   if (dati.tipo === "scelta" && typeof dati.movieId === "number") return { tipo: "scelta", movieId: dati.movieId };
-  if (dati.tipo === "procedi" || dati.tipo === "rimescola") return { tipo: dati.tipo };
+  if (dati.tipo === "procedi" || dati.tipo === "rimescola" || dati.tipo === "presente") return { tipo: dati.tipo };
   if ((dati.tipo === "annulla" || dati.tipo === "conferma" || dati.tipo === "riapri") && typeof dati.movieId === "number") {
     return { tipo: dati.tipo, movieId: dati.movieId };
   }

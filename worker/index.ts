@@ -9,7 +9,7 @@ const RE_ID_STANZA = /^[0-9a-f]{64}$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const { pathname, origin } = new URL(request.url);
+    const { pathname, origin, search } = new URL(request.url);
 
     // i browser dichiarano da quale sito parte la richiesta: gli altri siti non creano stanze né aprono WebSocket qui
     const provenienza = request.headers.get("origin");
@@ -24,6 +24,11 @@ export default {
       return json({ errore: "Stanza non trovata." }, 404);
     }
 
+    // l'app ha una pagina sola: un indirizzo sbagliato sotto /cinequorum/ ci riporta, con l'eventuale ?stanza=
+    const pagina = request.method === "GET" && request.headers.get("accept")?.includes("text/html");
+    if (pagina && pathname.startsWith("/cinequorum/") && pathname !== "/cinequorum/" && !pathname.startsWith("/cinequorum/api/")) {
+      return Response.redirect(`${origin}/cinequorum/${search}`, 302);
+    }
     return json({ errore: "Non trovato." }, 404);
   },
 } satisfies ExportedHandler<Env>;

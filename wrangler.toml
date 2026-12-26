@@ -19,7 +19,6 @@ enabled = true
 directory = "frontend"
 base_path = "/cinequorum"
 binding = "ASSETS"
-not_found_handling = "single-page-application"
 run_worker_first = ["/cinequorum/api/*"]
 
 # One Durable Object per room: its state (config, deck, votes) lives in SQLite.

@@ -99,6 +99,8 @@ export type MessaggioClient =
   | { tipo: "rimescola" }
   | { tipo: "scelta"; movieId: number }
   | { tipo: "procedi" }
+  /** Al ritorno sull'app: la stanza risponde solo a chi chiede, così si scopre una linea morta. */
+  | { tipo: "presente" }
   /** «Guardiamo questo»: vale la prima, e chiude la serata per tutti. */
   | { tipo: "conferma"; movieId: number }
   /** «Torna in sala» a serata chiusa: si riapre per tutti, se c'eri quando è stata chiusa e il film è ancora quello. */
@@ -130,4 +132,4 @@ export type MessaggioServer =
     }
   /** Un film ha fatto match, o a un film già vinto si è aggiunto un sì. */
   | { tipo: "match"; movieId: number; si: number; membri: number }
-  | { tipo: "errore"; motivo: string };
+  | { tipo: "errore"; motivo: string; codice?: "piena" };

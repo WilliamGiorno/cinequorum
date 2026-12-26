@@ -169,7 +169,8 @@ window.addEventListener("popstate", (e) => {
   const id = e.state?.schermata ?? "view-landing";
   const stanza = e.state?.stanza ?? null;
   const diStanza = ["view-room", "view-summary"].includes(id);
-  if (diStanza && stanza && stanza !== state.roomId) {
+  // l'invito senza stanza chiede il link: non deve portare in quella di dopo
+  if (stanza !== state.roomId && (id === "view-join" || (diStanza && stanza))) {
     if (inStanza()) { lasciaSala(); esciDallaStanza(); }
     cambiaStanza(stanza);
   }
@@ -684,6 +685,7 @@ function scollega() {
 /** Un avviso visibile in alto; vuoto lo toglie. @param {string} testo */
 function avvisa(testo) { $("#avviso").textContent = testo; }
 
+const CONFERMA_PERSA = "La conferma non è partita: riprova.";
 const RETE_PERSA = "Connessione persa: mi ricollego…";
 /** @type {number | undefined} */
 let timerAvviso;
@@ -836,7 +838,7 @@ async function perdiCollegamento(ws) {
   if (risposta?.status === 404 && document.body.classList.contains("in-sala")) mostraStanzaAssente();
 }
 
-function mostraStanzaAssente() {
+function mostraStanzaAssente(titolo = "Questa sala non esiste", testo = "Il link non è completo o è sbagliato: fattelo rimandare.") {
   sala.assente = true;
   clearTimeout(sala.timerRete);
   avvisa("");
@@ -844,8 +846,8 @@ function mostraStanzaAssente() {
   $("#spareggio").hidden = true;
   const fine = $("#fine");
   fine.innerHTML = `
-    <h2>Questa sala non esiste</h2>
-    <p>Il link non è completo o è sbagliato: fattelo rimandare.</p>`;
+    <h2>${titolo}</h2>
+    <p>${testo}</p>`;
   $("#zona-fine").innerHTML = `
     <button class="btn btn-primario" id="btn-sala-nuova">Apri una stanza</button>
     <button class="link" id="btn-sala-assente">Torna alla home</button>`;
@@ -862,7 +864,9 @@ function mostraStanzaAssente() {
 
 // Il telefono chiude la connessione quando l'app va in secondo piano: al ritorno non si aspetta il prossimo tentativo.
 function ricollegaSubito() {
-  if (document.visibilityState === "visible" && inStanza()) connettiStanza();
+  if (document.visibilityState !== "visible" || !inStanza()) return;
+  connettiStanza();
+  if (sala.collegata) invia({ tipo: "presente" }); // il collegamento può essere morto in tasca: se nessuno risponde si rifà
 }
 document.addEventListener("visibilitychange", ricollegaSubito);
 window.addEventListener("online", ricollegaSubito);
@@ -927,7 +931,11 @@ function riceviMessaggio(messaggio) {
     renderFila();
     renderMatches();
     saveHistorySession(); // i match scattati mentre non c'eri
-    if (messaggio.serata || schermataAttiva("view-summary")) return riceviSerata(messaggio.serata);
+    if (messaggio.serata || schermataAttiva("view-summary")) {
+      riceviSerata(messaggio.serata);
+      if (confermaPersa) avvisaBreve(CONFERMA_PERSA, 4000);
+      return;
+    }
     state.serata = null;
     const el = monta();
     if (!sala.matchAperto) entra(el); // a luci spente la card aspetta dietro la proiezione
@@ -935,7 +943,7 @@ function riceviMessaggio(messaggio) {
     if (vincitore && (fasePrima === "attesa" || fasePrima === "scelta")) proiettaVincitore(vincitore, fasePrima === "scelta");
     const nuovo = mazzoPrima.length > 0 && messaggio.match.filter((m) => !matchPrima.has(m.movieId)).at(-1);
     if (nuovo) annunciaMatch(nuovo.movieId, `${nuovo.si} sì su ${nuovo.membri}. È successo mentre non c'eri.`);
-    if (confermaPersa) avvisaBreve("La conferma non è partita: riprova.", 4000);
+    if (confermaPersa) avvisaBreve(CONFERMA_PERSA, 4000);
     else if (persi) avvisaBreve(persi === 1 ? "1 voto non è arrivato: il film torna nel mazzo." : `${persi} voti non sono arrivati: i film tornano nel mazzo.`, 4000);
     return;
   }
@@ -952,6 +960,10 @@ function riceviMessaggio(messaggio) {
   if (messaggio.tipo === "match") {
     riceviMatch(messaggio.movieId, messaggio.si, messaggio.membri);
     return;
+  }
+  if (messaggio.codice === "piena") {
+    esciDallaStanza();
+    return mostraStanzaAssente("Questa sala è piena", messaggio.motivo);
   }
   avvisa(messaggio.motivo);
 }
@@ -1120,7 +1132,8 @@ const PROCEDI = `<button type="button" class="btn btn-primario" data-procedi>Ava
 $(".sala").addEventListener("click", (e) => {
   const bersaglio = /** @type {Element} */ (e.target);
   const finalista = /** @type {HTMLElement | null} */ (bersaglio.closest(".finalista"));
-  if (finalista) invia({ tipo: "scelta", movieId: Number(finalista.dataset.id) });
+  const scelto = Number(finalista?.dataset.id);
+  if (finalista && !(state.spareggio?.fase === "scelta" && state.spareggio.tua === scelto)) invia({ tipo: "scelta", movieId: scelto });
   if (bersaglio.closest("[data-procedi]")) invia({ tipo: "procedi" });
 });
 document.addEventListener("click", (e) => { // il pulsante c'è sul biglietto in sala e nel riepilogo
