@@ -56,7 +56,7 @@ function simulaTmdb(): void {
 async function creaStanza(mode = "maggioranza"): Promise<string> {
   simulaTmdb();
   const risposta = await exports.default.fetch(
-    new Request("https://cinequorum.test/api/rooms", {
+    new Request("https://cinequorum.test/cinequorum/api/rooms", {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": `198.51.100.${200 + ++ultimoIp}` },
       body: JSON.stringify({ genres: [], providers: [], yearFrom: 1970, yearTo: 2025, mode, mood: null }),
@@ -68,7 +68,7 @@ async function creaStanza(mode = "maggioranza"): Promise<string> {
 
 async function collegaClient(roomId: string): Promise<Client> {
   const risposta = await exports.default.fetch(
-    new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
+    new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
   );
   expect(risposta.status).toBe(101);
   const socket = risposta.webSocket;
@@ -118,7 +118,7 @@ describe("stanza in tempo reale", () => {
     const roomId = await creaStanza();
     for (let i = 0; i < 40; i++) await collegaClient(roomId);
     const risposta = await exports.default.fetch(
-      new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
+      new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket" } }),
     );
     expect(risposta.status).toBe(503);
   });
@@ -132,7 +132,7 @@ describe("stanza in tempo reale", () => {
   it("unAltroSitoNonPuoCollegarsi", async () => {
     const roomId = await creaStanza();
     const daSito = (origin: string) =>
-      exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket", origin } }));
+      exports.default.fetch(new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`, { headers: { Upgrade: "websocket", origin } }));
     expect((await daSito("https://altro.test")).status).toBe(403);
     expect((await daSito("https://cinequorum.test")).status).toBe(101);
   });
@@ -141,7 +141,7 @@ describe("stanza in tempo reale", () => {
     const roomId = await creaStanza();
     const stanza = env.ROOM.get(env.ROOM.idFromString(roomId));
     const [anna] = await faiEntrare(roomId, 1);
-    const esiste = async () => (await exports.default.fetch(new Request(`https://cinequorum.test/api/rooms/${roomId}/ws`))).status !== 404;
+    const esiste = async () => (await exports.default.fetch(new Request(`https://cinequorum.test/cinequorum/api/rooms/${roomId}/ws`))).status !== 404;
     expect(await runDurableObjectAlarm(stanza)).toBe(true);
     expect(await esiste(), "c'è ancora Anna").toBe(true);
     anna.chiudi();
@@ -168,10 +168,11 @@ describe("stanza in tempo reale", () => {
     const [anna, bruno] = await faiEntrare(await creaStanza("unanimita"), 2);
     await vota(anna, "passed", 1);
     const da = anna.messaggi.length;
+    const daBruno = bruno.messaggi.length;
     anna.invia({ tipo: "swipe", movieId: 201, decisione: "passed" });
+    await anna.attendiTipo("aggiornamento", da); // la risposta è solo per lei
     await vota(bruno, "passed", 2);
-    await anna.attendiTipo("aggiornamento", da);
-    expect(anna.messaggi.slice(da)).toHaveLength(1);
+    expect(bruno.messaggi.slice(daBruno)).toHaveLength(1);
   });
 
   it("joinRiceveloStatoConMazzoSenzaTokenTmdb", async () => {
@@ -323,6 +324,31 @@ describe("stanza in tempo reale", () => {
     expect((await bruno.attendiTipo("stanza")).conteggi).toEqual({});
     anna.chiudi();
     bruno.chiudi();
+  });
+});
+
+describe("un messaggio che non cambia niente ha comunque una risposta", () => {
+  it("votoRipetutoEPresenteRispondonoSoloAChiHaScritto", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    await vota(anna, "passed", 1);
+    await bruno.attendi((m) => m.tipo === "aggiornamento" && Object.keys(m.conteggi as object).length === 1);
+    const [primaAnna, primaBruno] = [anna.messaggi.length, bruno.messaggi.length];
+    anna.invia({ tipo: "swipe", movieId: 201, decisione: "passed" });
+    await anna.attendiTipo("aggiornamento", primaAnna);
+    anna.invia({ tipo: "presente" });
+    await anna.attendiTipo("aggiornamento", primaAnna + 1);
+    expect(bruno.messaggi).toHaveLength(primaBruno);
+  });
+
+  it("unIdComeConstructorNonHaGiaScelto", async () => {
+    const roomId = await creaStanza();
+    const [anna] = await faiEntrare(roomId, 1);
+    const furbo = await collegaClient(roomId);
+    furbo.invia({ tipo: "join", uid: "constructor", nome: "Furbo" });
+    await furbo.attendiTipo("stanza");
+    [anna, furbo].forEach((client, i) => [201, 202].forEach((movieId, j) => client.invia({ tipo: "swipe", movieId, decisione: i === j ? "rented" : "passed" })));
+    const ultimo = await anna.attendi((m) => (m.spareggio as { fase?: string } | null)?.fase === "scelta");
+    expect(ultimo.spareggio).toMatchObject({ mancano: 2 });
   });
 });
 

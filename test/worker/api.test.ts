@@ -22,7 +22,7 @@ const ricerche = (spia: { mock: { calls: unknown[][] } }) => spia.mock.calls.map
 let ultimoIp = 0;
 
 function richiesta(corpo: unknown, ip = `203.0.113.${++ultimoIp}`) {
-  return new Request("https://cinequorum.test/api/rooms", {
+  return new Request("https://cinequorum.test/cinequorum/api/rooms", {
     method: "POST",
     headers: { "content-type": "application/json", "cf-connecting-ip": ip },
     body: typeof corpo === "string" ? corpo : JSON.stringify(corpo),
@@ -176,7 +176,7 @@ describe("creazione stanza", () => {
   it("creaRoomRifiutaCorpoOltreIlLimiteSenzaChiamareTmdb", async () => {
     const fetchSpy = simulaTmdb();
     const risposta = await exports.default.fetch(
-      new Request("https://cinequorum.test/api/rooms", {
+      new Request("https://cinequorum.test/cinequorum/api/rooms", {
         method: "POST",
         headers: { "content-type": "application/json", "content-length": "5000", "cf-connecting-ip": "198.51.100.14" },
         body: JSON.stringify(FILTRI_VALIDI),
@@ -202,7 +202,7 @@ describe("creazione stanza", () => {
       },
     });
     const risposta = await exports.default.fetch(
-      new Request("https://cinequorum.test/api/rooms", {
+      new Request("https://cinequorum.test/cinequorum/api/rooms", {
         method: "POST",
         headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.16" },
         body: flusso,
@@ -262,7 +262,7 @@ describe("limite di creazione", () => {
 describe("percorsi sconosciuti", () => {
   it("wsDiStanzaInesistenteRispondeNotFound", async () => {
     const risposta = await exports.default.fetch(
-      new Request(`https://cinequorum.test/api/rooms/${"a".repeat(64)}/ws`, { headers: { Upgrade: "websocket" } }),
+      new Request(`https://cinequorum.test/cinequorum/api/rooms/${"a".repeat(64)}/ws`, { headers: { Upgrade: "websocket" } }),
     );
     expect(risposta.status).toBe(404);
   });
@@ -270,14 +270,14 @@ describe("percorsi sconosciuti", () => {
   it("wsDiStanzaMaiInizializzataRispondeNotFound", async () => {
     const idMai = env.ROOM.newUniqueId().toString();
     const risposta = await exports.default.fetch(
-      new Request(`https://cinequorum.test/api/rooms/${idMai}/ws`, { headers: { Upgrade: "websocket" } }),
+      new Request(`https://cinequorum.test/cinequorum/api/rooms/${idMai}/ws`, { headers: { Upgrade: "websocket" } }),
     );
     expect(risposta.status).toBe(404);
   });
 
   it("wsConIdMalformatoRispondeNotFound", async () => {
     const risposta = await exports.default.fetch(
-      new Request("https://cinequorum.test/api/rooms/non-un-id/ws", { headers: { Upgrade: "websocket" } }),
+      new Request("https://cinequorum.test/cinequorum/api/rooms/non-un-id/ws", { headers: { Upgrade: "websocket" } }),
     );
     expect(risposta.status).toBe(404);
   });
