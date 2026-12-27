@@ -2,8 +2,8 @@
    CineQuorum — direzione "Platea"
    Una sala illuminata: pareti blu notte, luci ambra, velluto rosso.
    Lo schermo è la cosa più chiara della stanza, le persone sono
-   poltrone. Niente scenografia: l'unico effetto da cinema è la luce,
-   che si spegne piano quando un film fa match (vedi app.js).
+   poltrone. Il sipario si vede solo nella sigla; in sala l'unico effetto
+   è la luce, che si spegne piano quando un film fa match (vedi app.js).
    ============================================================ */
 
 :root {
@@ -99,48 +99,118 @@ button.marchio { min-height: 44px; }
   content: ""; position: absolute; left: 9px; right: 9px; top: 6px; height: 3px; border-radius: 3px;
   background: rgba(255, 255, 255, 0.24);
 }
-.spia {
-  position: absolute; top: 0; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%;
-  background: #414B69;
-  transition: background-color 240ms ease-out;
-}
-.poltrona.votato .spia { background: var(--ambra); }
-.poltrona.votato .schienale { filter: brightness(1.14); }
 .poltrona.tu { color: var(--avorio); font-weight: 500; }
 
-/* ---------- lo schermo: la stessa superficie per card, proiezione e anteprima in home ---------- */
-.card, .proiezione, .schermino {
-  background: linear-gradient(180deg, var(--a) 0%, var(--b) 40%, var(--avorio) 68%);
-  color: var(--inchiostro);
-  border-radius: 6px;
-  overflow: hidden;
+/* ---------- gli omini in poltrona (home e invito): 54 unità = una sedia, il resto esce dai bordi ---------- */
+.con-omini { --sedia: 54px; gap: calc(var(--sedia) * 0.3); align-items: end; }
+.home-sala .con-omini { --sedia: min(84px, calc((100vw - 40px) / 5)); }
+.con-omini .poltrona { width: var(--sedia); max-width: none; padding-top: 0; }
+.con-omini .schienale { grid-area: 1 / 1; align-self: end; width: 100%; height: calc(var(--sedia) * 0.74); }
+.con-omini .nome { max-width: calc(var(--sedia) * 1.28); }
+.omino { grid-area: 1 / 1; width: 100%; aspect-ratio: 54 / 74; overflow: visible; }
+.omino * { transform-box: view-box; }
+.o-testa-pop { transform-origin: 26px 29px; animation: o-guarda-su 10.8s infinite; }
+.o-braccio { transform-origin: 36px 37px; animation: o-lancia 10.8s infinite; }
+.o-chicco-x { animation: o-volo-x 10.8s linear infinite; }
+.o-chicco { opacity: 0; animation: o-volo-y 10.8s infinite; }
+.o-chicco-x.o-dopo, .o-dopo .o-chicco { animation-delay: 0.14s; }
+.o-testa-gambe { transform-origin: 19px 32px; animation: o-annuisce 10.8s ease-in-out infinite; }
+.o-gamba { transform-origin: 33px 45px; animation: o-piedi 10.8s ease-in-out infinite; }
+.o-gamba.o-dopo { animation-delay: 0.25s; }
+.o-lei { transform-origin: 32px 60px; animation: o-coccola 10.8s ease-in-out infinite; }
+.o-lui { transform-origin: 78px 60px; animation: o-coccola 10.8s ease-in-out infinite; --verso: -1; }
+.o-cuore { transform-origin: 56px 0; opacity: 0; animation: o-cuore 10.8s ease-out infinite; }
+@keyframes o-guarda-su {
+  0%, 4.7%, 100% { transform: none; }
+  9.3%, 18% { transform: rotate(-32deg); }
+  20.7% { transform: rotate(4deg); } 23.3% { transform: rotate(-3deg); } 26% { transform: rotate(4deg); } 28.7% { transform: none; }
 }
-.forma { position: absolute; inset: 0 0 auto 0; width: 100%; height: 60%; opacity: 0.3; }
-.poster { position: absolute; inset: 0 0 auto 0; width: 100%; height: 72%; object-fit: cover; object-position: top; pointer-events: none; }
+@keyframes o-lancia { 0%, 4.7%, 13.3%, 100% { transform: none; } 6.3% { transform: rotate(14deg); } 8.7% { transform: rotate(-26deg) translateY(-3px); } }
+@keyframes o-volo-x { 0%, 8% { transform: none; } 18.3%, 100% { transform: translateX(-13px); } }
+@keyframes o-volo-y {
+  0%, 7.3% { opacity: 0; transform: none; }
+  8% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  13% { opacity: 1; transform: translateY(-34px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); }
+  18.3% { opacity: 1; transform: translateY(-3px); }
+  18.7%, 100% { opacity: 0; transform: translateY(-3px); }
+}
+@keyframes o-annuisce { 0%, 68%, 96%, 100% { transform: rotate(-6deg); } 76%, 88% { transform: rotate(-12deg); } 82% { transform: rotate(-3deg); } }
+@keyframes o-piedi { 0%, 68%, 96%, 100% { transform: none; } 73%, 83% { transform: rotate(-3deg); } 78%, 88% { transform: rotate(3deg); } }
+@keyframes o-coccola { 0%, 34%, 66%, 100% { transform: none; } 44%, 56% { transform: rotate(calc(var(--verso, 1) * 2.4deg)); } }
+@keyframes o-cuore { 0%, 40% { opacity: 0; transform: translateY(6px) scale(0.7); } 46% { opacity: 1; transform: none; } 60%, 100% { opacity: 0; transform: translateY(-14px); } }
+
+/* ---------- la sigla: sipario, logo, zoom, sipario ---------- */
+.sigla { position: fixed; inset: 0; z-index: 100; overflow: hidden; --t: 2.6s; animation: sigla-fine var(--t) forwards; }
+.sigla.salta { animation: sigla-salta 200ms ease-out forwards; }
+.sigla-scena { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 42%, #3A4770, var(--notte) 60%, var(--pavimento)); animation: sigla-scena var(--t) forwards; }
+.sigla-logo { display: grid; justify-items: center; font: 500 clamp(34px, 7vw, 64px)/1.1 var(--font); transform-origin: 50% 34%; animation: sigla-zoom var(--t) forwards; }
+.sigla-logo svg { width: min(46vw, 38vh, 300px); }
+.tenda {
+  position: absolute; inset: 0 auto 0 0; width: 51%; transform-origin: 0 0;
+  background:
+    linear-gradient(180deg, rgb(10 13 21 / 0.45), transparent 30% 78%, rgb(10 13 21 / 0.5)),
+    repeating-linear-gradient(90deg, #7A2723 0, var(--velluto) 3.2%, #D2574C 5%, var(--velluto) 6.6%, #7A2723 10%);
+  box-shadow: 0 0 40px rgb(10 13 21 / 0.6);
+  animation: sigla-tenda var(--t) forwards;
+}
+.tenda-dx { inset: 0 0 0 auto; transform-origin: 100% 0; --lato: -1; }
+@keyframes sigla-fine { 99% { visibility: visible; } to { visibility: hidden; } }
+@keyframes sigla-salta { to { opacity: 0; visibility: hidden; } }
+@keyframes sigla-scena { 0%, 73% { opacity: 1; } 74%, 100% { opacity: 0; } }
+@keyframes sigla-zoom {
+  0% { transform: scale(0.8); animation-timing-function: var(--uscita); }
+  34% { transform: scale(1); animation-timing-function: linear; }
+  50% { transform: scale(1.05); animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.4); }
+  74%, 100% { transform: scale(2.6); }
+}
+@keyframes sigla-tenda {
+  0%, 5% { transform: none; animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  30%, 52% { transform: scaleX(0.13); animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  72%, 75% { transform: none; animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  100% { transform: translateX(calc(var(--lato, 1) * -15%)) scaleX(0.13); }
+}
+
+/* ---------- la locandina: intera, 2:3; il colore del genere sta sotto finché non arriva ---------- */
+.foto { position: relative; display: block; flex: none; aspect-ratio: 2 / 3; overflow: hidden; background: linear-gradient(180deg, var(--a), var(--b)); }
+.foto :is(.poster, .forma) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.foto .forma { opacity: 0.3; }
+
+/* ---------- il biglietto: carta crema, due tacche e la matrice staccabile ---------- */
+.biglietto {
+  --tacca: calc(100% - 52px);
+  padding: 20px 22px 0; border-radius: 10px; background: var(--avorio); color: var(--inchiostro);
+  mask: radial-gradient(circle 10px at 0 var(--tacca), #0000 96%, #000), radial-gradient(circle 10px at 100% var(--tacca), #0000 96%, #000);
+  mask-composite: intersect;
+}
+.matrice {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; margin-top: 20px;
+  border-top: 2px dashed rgb(20 25 38 / 0.28); font-size: 14px; color: var(--inchiostro-tenue);
+}
+.matrice strong { font-weight: 500; color: var(--inchiostro); }
+.elenco { list-style: none; padding: 0; display: grid; gap: 16px; }
+.elenco li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: center; }
+.elenco .foto { border-radius: 4px; }
+.elenco b { display: block; font: 500 20px/1.15 var(--font); overflow-wrap: anywhere; }
+.elenco small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.35; color: var(--inchiostro-tenue); }
 
 /* ============================================================
    Home
    ============================================================ */
-.home { display: grid; gap: 36px; padding: 28px 0 8px; }
+#view-landing.is-active { min-height: 100dvh; display: flex; flex-direction: column; }
+.home { flex: 1; display: grid; align-content: center; gap: 40px; padding: 24px 0; }
 .home-testo h1 { font: 300 44px/1 var(--font); font-size: clamp(40px, 11vw, 76px); letter-spacing: -0.02em; }
 .lede { margin-top: 16px; font-size: 17px; line-height: 1.5; color: var(--tenue); max-width: 46ch; }
-.home-azioni { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
-.home-sala { display: grid; justify-items: center; gap: 14px; }
+.home-azioni { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 26px; }
+.home-sala { display: grid; justify-items: center; gap: 40px; }
 .schermino {
-  position: relative; width: min(100%, 420px); aspect-ratio: 16 / 10;
-  display: flex; flex-direction: column; justify-content: flex-end; padding: 16px;
+  width: min(100%, 420px); height: clamp(110px, 17dvh, 200px); border-radius: 6px;
+  display: grid; place-items: center; background: var(--avorio); color: var(--inchiostro);
+  box-shadow: 0 24px 80px rgb(243 238 228 / 0.14);
 }
-.schermino .forma { height: 70%; }
-.schermino p { position: relative; font: 500 13px/1.3 var(--font); color: var(--inchiostro-tenue); }
-.schermino strong { position: relative; display: block; font: 300 clamp(26px, 6vw, 34px)/1.05 var(--font); letter-spacing: -0.015em; }
-
-.come { padding: 44px 0 12px; }
-.come h2 { font: 400 26px/1.1 var(--font); letter-spacing: -0.01em; }
-.passi { list-style: none; padding: 0; margin-top: 20px; display: grid; gap: 22px; counter-reset: passo; }
-.passi li { counter-increment: passo; display: grid; grid-template-columns: 40px 1fr; column-gap: 8px; }
-.passi li::before { content: counter(passo); grid-row: 1 / 3; font: 300 34px/1 var(--font); color: var(--ambra); }
-.passi h3 { font: 500 19px/1.2 var(--font); }
-.passi p { margin-top: 4px; color: var(--tenue); max-width: 40ch; }
+.schermino p { font: 300 clamp(24px, 6vw, 32px)/1.1 var(--font); letter-spacing: -0.015em; }
+.crediti { font-size: 14px; color: var(--tenue); }
+.crediti summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(169, 176, 194, 0.45); text-underline-offset: 4px; }
+.crediti p { max-width: 60ch; padding-bottom: 8px; }
 
 /* ============================================================
    Moduli (join, crea stanza) e pagine (riepilogo, cronologia)
@@ -151,13 +221,17 @@ button.marchio { min-height: 44px; }
 .fila-join { margin: 30px 0 6px; }
 
 .campo { display: grid; gap: 8px; margin-top: 22px; font-size: 15px; color: var(--tenue); }
-.campo input, .anni select, .invito input {
+.campo input, .anni select {
   height: 52px; padding: 0 16px; border-radius: 12px;
   border: 1px solid rgba(169, 176, 194, 0.3); background: var(--pavimento); color: var(--avorio);
   font-size: 17px; width: 100%;
 }
 .campo input::placeholder { color: #7C849A; }
 .modulo-azioni { display: grid; gap: 12px; margin-top: 28px; justify-items: start; }
+/* il pulsante resta a portata di pollice anche con i filtri aperti */
+.modulo-azioni-fisse { position: sticky; bottom: 0; z-index: 2; padding: 14px 0 max(14px, env(safe-area-inset-bottom)); }
+.modulo:has(.altri-filtri[open]) .modulo-azioni-fisse { background: linear-gradient(180deg, transparent, var(--notte) 14px); }
+.modulo-azioni-fisse .modulo-nota:empty { display: none; }
 .modulo-nota { font-size: 15px; color: var(--tenue); }
 .modulo-nota.is-warning { color: var(--ambra); }
 
@@ -176,16 +250,16 @@ button.marchio { min-height: 44px; }
 .scelta-modo { display: inline-flex; gap: 2px; padding: 3px; margin-top: 12px; border-radius: 999px; background: var(--pavimento); }
 .scelta-modo-btn { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; font-size: 15px; color: var(--tenue); transition: background-color 160ms ease-out, color 160ms ease-out; }
 .scelta-modo-btn.is-active { background: var(--pannello-chiaro); color: var(--avorio); }
-.anni-scelta { margin-top: 12px; }
-.anni-scelta summary {
+.altri-filtri { margin-top: 30px; }
+.altri-filtri summary {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 52px; padding: 0 16px; border-radius: 14px;
   background: var(--pannello); cursor: pointer; list-style: none;
 }
-.anni-scelta summary::-webkit-details-marker { display: none; }
-.anni-scelta strong { font-weight: 500; font-size: 17px; }
-.anni-cambia { font-size: 15px; color: var(--tenue); text-decoration: underline; text-underline-offset: 4px; }
-.anni-scelta[open] .anni-cambia { visibility: hidden; }
+.altri-filtri summary::-webkit-details-marker { display: none; }
+.altri-filtri strong { font-weight: 500; font-size: 16px; line-height: 1.3; padding: 8px 0; }
+.altri-cambia { font-size: 15px; color: var(--tenue); text-decoration: underline; text-underline-offset: 4px; }
+.altri-filtri[open] .altri-cambia { visibility: hidden; }
 .anni { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .anni label { display: grid; gap: 6px; font-size: 15px; color: var(--tenue); }
 .soglie { display: grid; gap: 10px; margin-top: 12px; }
@@ -200,17 +274,13 @@ button.marchio { min-height: 44px; }
 .soglia-card-testo { font-size: 15px; color: var(--tenue); }
 
 .pagina-azioni { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
-.pagina-sotto { margin-top: 36px; font: 500 18px/1.2 var(--font); }
-.tmdb { margin-top: 28px; font-size: 13px; line-height: 1.45; color: var(--tenue); max-width: 52ch; }
-
-.riepilogo, .serate { list-style: none; padding: 0; margin-top: 26px; display: grid; gap: 4px; }
-.riepilogo-voce { display: grid; grid-template-columns: 36px 44px 1fr; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid rgba(169, 176, 194, 0.16); }
-.riepilogo-posto { font: 300 30px/1 var(--font); color: var(--ambra); font-variant-numeric: tabular-nums; }
-.riepilogo-voce i, .elenco i { display: block; border-radius: 4px; background: linear-gradient(180deg, var(--a), var(--b)); }
-.riepilogo-voce i { width: 44px; height: 60px; }
-.riepilogo-voce h3 { font: 400 22px/1.15 var(--font); }
-.riepilogo-voce small { display: block; margin-top: 2px; font-size: 14px; color: var(--tenue); }
-.riepilogo-nota { margin-top: 16px; font-size: 15px; color: var(--tenue); }
+.pagina-azioni { align-items: center; }
+.biglietto-grande { margin-top: 26px; }
+/* il film della serata va in grande, gli altri sotto */
+.biglietto-grande li:first-child { grid-template-columns: minmax(120px, 38%) minmax(0, 1fr); gap: 20px; }
+.biglietto-grande li:first-child b { font: 300 clamp(28px, 7vw, 44px)/1.05 var(--font); letter-spacing: -0.015em; }
+.biglietto-grande li + li { padding-top: 16px; border-top: 1px solid rgb(20 25 38 / 0.12); }
+.serate { list-style: none; padding: 0; margin-top: 18px; display: grid; }
 .vuoto { display: grid; gap: 14px; justify-items: start; padding: 18px 0; color: var(--tenue); }
 
 .numeri { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 26px; }
@@ -220,7 +290,8 @@ button.marchio { min-height: 44px; }
 .numero .label { display: block; margin-top: 6px; font-size: 14px; color: var(--tenue); }
 .serata { padding: 14px 0; border-bottom: 1px solid rgba(169, 176, 194, 0.16); }
 .serata-data { font-size: 14px; color: var(--tenue); }
-.serata-titoli { margin-top: 2px; font-size: 18px; }
+.serata .elenco { margin-top: 12px; }
+.serata .elenco li { grid-template-columns: 56px minmax(0, 1fr); }
 
 /* ============================================================
    La sala
@@ -245,33 +316,27 @@ button.marchio { min-height: 44px; }
 }
 .avviso:empty { display: none; }
 
+/* il biglietto in piccolo: compare al primo match */
 .apri-programma {
-  display: flex; align-items: center; gap: 8px;
-  height: 40px; padding: 0 6px 0 14px; border-radius: 999px;
-  border: 0; background: var(--pannello);
-  font-size: 14px;
-  transition: transform 160ms var(--uscita), background-color 160ms ease-out;
+  display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; border: 0; border-radius: 6px;
+  background: var(--avorio); color: var(--inchiostro); font-size: 14px; font-weight: 500; white-space: nowrap;
+  mask: radial-gradient(circle 6px at 0 50%, #0000 94%, #000), radial-gradient(circle 6px at 100% 50%, #0000 94%, #000);
+  mask-composite: intersect;
+  transition: transform 160ms var(--uscita);
 }
-.apri-programma b {
-  min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px;
-  display: grid; place-items: center;
-  background: var(--ambra); color: var(--inchiostro); font-weight: 600; font-size: 14px;
-}
+.apri-programma b { padding-left: 10px; border-left: 2px dashed rgb(20 25 38 / 0.3); font-size: 16px; font-weight: 600; }
 .apri-programma:active { transform: scale(0.97); }
 
-/* Card, proiezione e pannello di fine mazzo hanno la stessa sagoma. */
-.schermo { min-height: 0; container-type: size; margin: 16px 0 16px; }
-.riquadro {
-  position: absolute; inset: 0; margin: auto;
-  height: min(100cqh, calc((100cqw - 28px) * 1.4));
-  aspect-ratio: 5 / 7;
-  border-radius: 6px;
-  overflow: hidden;
-}
+/* Card e proiezione: locandina intera e, sotto, una fascia crema col titolo. */
+.schermo { min-height: 0; container-type: size; margin: 16px 0; }
+.riquadro { position: absolute; inset: 0; margin: auto; border-radius: 8px; overflow: hidden; }
 .card, .proiezione {
-  display: flex; flex-direction: column; justify-content: flex-end;
-  padding: clamp(14px, 4cqh, 22px);
+  --banda: 76px;
+  --foto: min(100cqh - var(--banda), (100cqw - 16px) * 1.5);
+  width: calc(var(--foto) / 1.5); height: calc(var(--foto) + var(--banda));
+  display: flex; flex-direction: column; background: var(--avorio); color: var(--inchiostro);
 }
+.card > .foto, .proiezione > .foto { height: var(--foto); }
 .card {
   z-index: 1;
   touch-action: none; user-select: none; -webkit-user-select: none;
@@ -281,76 +346,71 @@ button.marchio { min-height: 44px; }
 .card.in-presa { cursor: grabbing; }
 .card[data-pos="sotto"] { pointer-events: none; z-index: 0; }
 /* La card sotto mostra il testo solo quando quella sopra si sposta: a riposo è coperta. */
-.schermo:not(.scopre) .card[data-pos="sotto"] :is(h2, p, span) { visibility: hidden; }
-/* Il testo sta su un fondo suo: una trama o un titolo lunghi non finiscono sopra la locandina. */
-.card-testo, .proiezione-testo {
-  --bordo: clamp(14px, 4cqh, 22px);
-  position: relative; margin: 0 calc(-1 * var(--bordo)) calc(-1 * var(--bordo)); padding: 34px var(--bordo) var(--bordo);
-  background: linear-gradient(180deg, transparent, var(--avorio) 30px);
+.schermo:not(.scopre) .card[data-pos="sotto"] :is(h2, p, button) { visibility: hidden; }
+.card-testo { flex: 1; min-height: 0; display: grid; align-content: center; padding: 0 14px; }
+.titolo { font: 500 20px/1.1 var(--font); letter-spacing: -0.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.card-meta { margin-top: 3px; font-size: 14px; line-height: 1.25; color: var(--inchiostro-tenue); }
+/* i due angoli: il voto a sinistra, la trama a destra */
+.punteggio, .apri-trama {
+  position: absolute; z-index: 2; top: 10px; display: flex; align-items: center; height: 36px; padding: 0 13px; border: 0; border-radius: 999px;
+  background: rgb(20 25 38 / 0.88); color: var(--avorio); font: 500 15px/1 var(--font);
 }
-.card-testo { display: flex; flex-direction: column; align-items: flex-start; max-height: calc(100% + var(--bordo)); }
-.card.aperta .card-testo {
-  padding-top: var(--bordo); background: var(--avorio);
+.punteggio { left: 10px; gap: 5px; pointer-events: none; }
+.punteggio b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.punteggio [aria-hidden] { color: var(--ambra); }
+.apri-trama { right: 10px; }
+.apri-trama::after { content: ""; position: absolute; inset: -6px; } /* 44 px per il dito */
+.trama {
+  position: absolute; inset: 0 0 var(--banda); padding: 60px 18px 18px; background: var(--avorio);
   overflow-y: auto; scrollbar-width: thin; touch-action: pan-y; overscroll-behavior: contain;
+  font-size: 16px; line-height: 1.45; opacity: 0; visibility: hidden;
+  transition: opacity 180ms ease-out, visibility 0s linear 180ms;
 }
-.card-testa { display: flex; align-items: center; justify-content: space-between; gap: 12px; align-self: stretch; }
-.punteggio {
-  flex: none; padding: 5px 12px 6px; border-radius: 999px;
-  background: var(--inchiostro); color: var(--ambra);
-  font: 400 16px/1 var(--font);
-}
-.punteggio b { font-weight: 500; font-size: 22px; color: var(--avorio); font-variant-numeric: tabular-nums; }
-.punteggio small { margin-left: 2px; font-size: 13px; color: var(--tenue); }
-.punteggio-assente { padding: 0; background: none; color: var(--inchiostro-tenue); font-size: 13px; line-height: 1.3; }
-.card-meta { font: 500 13px/1.3 var(--font); color: var(--inchiostro-tenue); }
-.titolo {
-  margin: 4px 0 8px;
-  font: 300 clamp(30px, 8.5cqh, 50px)/1.02 var(--font);
-  letter-spacing: -0.015em;
-}
-.card .titolo, .sinossi { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex-shrink: 0; }
-.card .titolo { -webkit-line-clamp: 2; line-height: 1.12; }
-.sinossi { font-size: 15px; line-height: 1.4; color: #2E3447; max-width: 34ch; -webkit-line-clamp: 3; }
-.card.aperta :is(.titolo, .sinossi) { display: block; }
-.card.aperta .leggi { position: sticky; bottom: calc(-1 * var(--bordo)); align-self: stretch; margin: 0; background: var(--avorio); text-align: left; }
-.leggi { margin: 2px 0 -10px; padding: 10px 0; border: 0; background: none; color: var(--inchiostro); font: 500 14px/1.2 var(--font); text-decoration: underline; text-underline-offset: 3px; }
-.leggi:focus-visible { outline-color: var(--inchiostro); }
-/* su telefoni molto bassi "Leggi tutto" deve restare dentro la card */
-@container (max-height: 300px) {
-  .card:not(.aperta) .sinossi { -webkit-line-clamp: 1; }
-  .card-testa { gap: 6px; }
-  .punteggio:not(.punteggio-assente) { padding: 3px 8px 4px; font-size: 13px; }
-  .punteggio b { font-size: 17px; }
-  .punteggio small { display: none; }
-}
+.card.aperta .trama { opacity: 1; visibility: visible; transition-delay: 0s; }
+.trama-titolo { margin-bottom: 8px; font: 500 20px/1.15 var(--font); }
 .etichetta {
-  position: absolute; top: 16px; padding: 8px 12px; border-radius: 999px;
+  position: absolute; z-index: 3; top: 34%; padding: 12px 18px; border-radius: 999px;
   background: var(--avorio); color: var(--inchiostro);
-  font: 500 15px/1 var(--font);
+  font: 500 18px/1 var(--font); white-space: nowrap;
   opacity: 0; pointer-events: none;
 }
-.etichetta-si { left: 14px; }
+.etichetta-si { left: 14px; background: var(--ambra); }
 .etichetta-no { right: 14px; }
-.velo { position: absolute; inset: 0; background: var(--notte); pointer-events: none; opacity: 0; }
+.velo { position: absolute; z-index: 4; inset: 0; background: var(--notte); pointer-events: none; opacity: 0; }
 
 /* La proiezione: il film che ha fatto match torna sullo schermo mentre la sala si spegne. */
-.proiezione { z-index: 5; }
+.proiezione { --banda: 150px; z-index: 5; }
+.proiezione-testo { flex: 1; min-height: 0; display: grid; align-content: center; padding: 0 16px; }
 .p-occhiello { font: 500 14px/1.3 var(--font); color: var(--inchiostro-tenue); }
-.p-titolo {
-  margin: 4px 0 8px;
-  font: 300 clamp(36px, 10.5cqh, 62px)/1 var(--font);
-  letter-spacing: -0.02em;
+.p-titolo { margin: 2px 0 6px; font: 300 32px/1.04 var(--font); letter-spacing: -0.02em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.p-voti { font-size: 15px; line-height: 1.3; color: #2E3447; }
+
+/* schermo basso (telefono piccolo o di traverso): locandina a sinistra, testo a destra, così non si taglia */
+@container (max-height: 340px) {
+  .card, .proiezione { flex-direction: row; --foto: min(100cqh, 78cqw); width: min(100cqw - 8px, var(--foto) * 1.75); height: var(--foto); --banda: 0px; }
+  .card-testo { padding-top: 44px; }
+  .titolo { font-size: 18px; -webkit-line-clamp: 3; }
+  .p-titolo { font-size: 24px; -webkit-line-clamp: 3; }
+  .etichetta { top: 44%; font-size: 16px; }
 }
-.p-voti { font-size: 16px; color: #2E3447; }
 
 .fine {
-  z-index: 4; background: var(--pannello); color: var(--avorio);
+  z-index: 4; color: var(--avorio);
   display: grid; place-content: center; justify-items: center; gap: 10px;
   text-align: center; padding: 20px;
 }
 .fine h2 { font: 300 40px/1.05 var(--font); letter-spacing: -0.02em; }
 .fine p { color: var(--tenue); max-width: 26ch; }
+.fine-locandine { display: flex; justify-content: center; gap: 10px; margin-bottom: 8px; }
+.fine-locandine .foto { width: min(120px, 24cqw, 30cqh); border-radius: 6px; }
+.fine { overflow-y: auto; align-content: safe center; }
+@container (max-height: 340px) {
+  .fine { padding: 0 8px; gap: 6px; }
+  .fine h2 { font-size: 30px; }
+  .fine-locandine { display: none; }
+}
 .fine-azioni { display: grid; gap: 10px; margin-top: 8px; justify-items: center; }
+@container (max-height: 240px) { .fine-azioni { grid-auto-flow: column; align-items: center; column-gap: 24px; } }
 .fine .btn-secondario { background: #2F3954; }
 
 /* Lo spareggio: tre schermi piccoli al posto di quello grande, tutti uguali perché la classifica non si dice. */
@@ -372,7 +432,8 @@ button.marchio { min-height: 44px; }
   position: relative; display: block; min-height: 0; border-radius: 6px; overflow: hidden;
   background: linear-gradient(180deg, var(--a), var(--b)); transition: box-shadow 160ms ease-out;
 }
-.finalista-schermo :is(.poster, .forma) { height: 100%; object-position: center; }
+.finalista-schermo :is(.poster, .forma) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.finalista-schermo .forma { opacity: 0.3; }
 .finalista-titolo {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   min-height: 2.4em; font: 500 15px/1.2 var(--font);
@@ -385,11 +446,15 @@ button.marchio { min-height: 44px; }
 }
 .spareggio > .spareggio-attesa { grid-row: 4; }
 .spareggio-attesa .btn { min-height: 44px; padding: 0 18px; font-size: 15px; background: #2F3954; }
-/* a mazzo chiuso i comandi di voto non servono; il posto resta, così la sala non salta */
-.schermo:has(#spareggio:not([hidden])) ~ .piede .zona-voto { visibility: hidden; }
+/* senza un film da votare i comandi non servono; il posto resta, così la sala non salta */
+.schermo:has(:is(#spareggio, #fine, #benvenuto):not([hidden])) ~ .piede .zona-voto { visibility: hidden; }
+.schermo:has(#benvenuto:not([hidden])) .card { visibility: hidden; }
 @media (max-height: 480px) and (orientation: landscape) {
-  .schermo:has(#spareggio:not([hidden])) ~ .piede .zona-voto { display: none; }
+  .schermo:has(:is(#spareggio, #fine, #benvenuto):not([hidden])) ~ .piede .zona-voto { display: none; }
 }
+/* la sala che non esiste è una pagina a sé */
+.sala-assente :is(.sala .fila, .piede, .barra-destra) { display: none; }
+
 @container (max-height: 300px) {
   .spareggio > p { display: none; }
   .finalista-titolo { -webkit-line-clamp: 1; min-height: 1.2em; }
@@ -401,89 +466,64 @@ button.marchio { min-height: 44px; }
 .zona-voto { display: grid; gap: 10px; }
 .zona-match { display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; }
 .zona-match p { font-size: 15px; color: var(--tenue); }
-.stato { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; color: var(--tenue); }
+.stato { text-align: center; font-size: 14px; color: var(--tenue); }
 .stato strong { color: var(--avorio); font-weight: 500; }
-.rimasti { display: flex; align-items: center; gap: 8px; }
-/* un puntino per film: si spengono man mano che voti */
-.cortesia { display: flex; gap: 5px; }
-.cortesia i { width: 6px; height: 6px; border-radius: 50%; background: var(--ambra); transition: opacity 300ms ease-out; }
-.cortesia i.spenta { opacity: 0.2; }
 
-.azioni { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* No e Sì grandi; Riavvolgi e Veto piccoli ai lati, col nome sotto */
+.azioni { display: grid; grid-template-columns: 60px 1fr 1fr 60px; gap: 10px; align-items: center; }
 .voto-btn {
   height: 56px; border-radius: 999px; border: 0;
   font: 500 17px/1 var(--font); letter-spacing: 0.02em;
   transition: transform 160ms var(--uscita), background-color 160ms ease-out;
 }
-.voto-no { background: var(--pannello); color: var(--avorio); }
+.voto-no { background: var(--pannello-chiaro); color: var(--avorio); }
 .voto-si { background: var(--ambra); color: var(--inchiostro); }
-/* Veto e riavvolgi: più bassi dei voti, con sotto scritto cosa fanno. */
 .minore {
-  display: flex; align-items: center; justify-content: center; gap: 10px;
-  min-height: 52px; padding: 0 10px; border-radius: 999px;
-  border: 1.5px solid transparent; background: transparent;
-  font: 500 15px/1.15 var(--font); text-align: left;
-  transition: transform 160ms var(--uscita), background-color 160ms ease-out, border-color 160ms ease-out;
+  display: grid; justify-items: center; gap: 4px; min-height: 52px; padding: 4px 0; border: 0; background: none;
+  font-size: 13px; line-height: 1.2; color: var(--tenue);
+  transition: transform 160ms var(--uscita), color 160ms ease-out;
 }
-.minore svg { width: 20px; height: 20px; flex: none; }
-.minore small { display: block; font-size: 13px; font-weight: 400; color: var(--tenue); white-space: nowrap; }
-.veto { border-color: var(--velluto); } /* il rosso delle poltrone: non si confonde col semplice no */
-.veto svg { color: #EE8A80; }
-.riavvolgi { background: var(--pannello-chiaro); }
-.riavvolgi svg { color: var(--ambra); }
-.riavvolgi:disabled { background: transparent; border: 1.5px dashed rgba(169, 176, 194, 0.3); color: var(--tenue); cursor: default; }
-.riavvolgi:disabled svg { color: inherit; opacity: 0.5; }
-.voto-btn:disabled, .veto:disabled { opacity: 0.35; cursor: default; }
-.voto-btn:not(:disabled):active, .minore:not(:disabled):active { transform: scale(0.96); }
-@media (max-width: 350px) {
-  .minore svg, .screen-sala .marchio::before { display: none; }
-}
-/* telefono di traverso: i quattro comandi su una riga, lo spazio va allo schermo */
+.minore svg { width: 24px; height: 24px; }
+.minore:not(:disabled) svg { color: var(--avorio); }
+.veto:not(:disabled) svg { color: #EE8A80; }
+:is(.voto-btn, .minore):disabled { opacity: 0.4; cursor: default; }
+:is(.voto-btn, .minore):not(:disabled):active { transform: scale(0.96); }
 @media (max-height: 480px) and (orientation: landscape) {
-  .zona-voto { grid-template-columns: 1fr 1fr; }
-  .stato { grid-column: 1 / -1; }
-  .azioni { align-items: center; }
+  .stato, #m-nota { display: none; }
+  .zona-match { grid-auto-flow: column; justify-content: center; align-items: center; gap: 24px; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .voto-no:not(:disabled):hover { background: var(--pannello-chiaro); }
+  .voto-no:not(:disabled):hover { background: #364264; }
   .voto-si:not(:disabled):hover { background: var(--ambra-chiara); }
-  .veto:not(:disabled):hover { background: rgba(194, 71, 61, 0.18); }
-  .riavvolgi:not(:disabled):hover { background: #364264; }
-  .apri-programma:hover { background: var(--pannello-chiaro); }
+  .minore:not(:disabled):hover { color: var(--avorio); }
 }
 
-/* In programma: i match della serata, la sala e l'invito. Su telefono è un pannello che sale dal basso. */
-.fondale { position: fixed; inset: 0; z-index: 19; background: rgba(11, 14, 23, 0.55); opacity: 0; visibility: hidden; transition: opacity 240ms ease-out, visibility 0s linear 240ms; }
+@media (max-width: 350px) { .screen-sala .marchio::before { display: none; } }
+
+/* in tanti la fila scorre; il posto libero per invitare è il primo, così resta in vista */
+.sala .fila { overflow-x: auto; justify-content: safe center; scrollbar-width: none; }
+.sala .fila > li { flex: none; }
+.sala .poltrona { width: 62px; padding-top: 4px; }
+.posto-libero button { display: grid; justify-items: center; gap: 5px; min-width: 62px; padding: 4px 0 0; border: 0; background: none; font-size: 13px; color: var(--ambra); }
+.posto-libero .schienale { display: grid; place-items: center; background: none; border: 1.5px dashed var(--ambra); font-size: 22px; line-height: 1; }
+.posto-libero .schienale::before { content: none; }
+.posto-libero button:focus-visible { outline-offset: -2px; }
+
+/* In programma: il biglietto della serata. Su telefono sale dal basso, su computer sta al centro. */
+.fondale { position: fixed; inset: 0; z-index: 19; background: rgba(11, 14, 23, 0.7); opacity: 0; visibility: hidden; transition: opacity 240ms ease-out, visibility 0s linear 240ms; }
 .programma {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  max-height: 82dvh; overflow: auto; overscroll-behavior: contain;
-  background: var(--pannello);
-  border-radius: 20px 20px 0 0;
-  padding: 18px 16px max(22px, env(safe-area-inset-bottom));
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0 auto; max-width: 440px;
+  max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom));
   transform: translateY(100%); visibility: hidden;
-  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 320ms;
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease-out, visibility 0s linear 320ms;
 }
 .programma-aperto .programma { transform: none; visibility: visible; transition-delay: 0s; }
 .programma-aperto .fondale { opacity: 1; visibility: visible; transition-delay: 0s; }
-.programma-testa { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.programma h2 { font: 500 20px/1.1 var(--font); }
-.programma-sotto { margin: 24px 0 8px; font: 500 14px/1.2 var(--font); color: var(--tenue); }
-.chiudi-programma { height: 40px; padding: 0 14px; border-radius: 999px; border: 0; background: #2F3954; font-size: 14px; }
-.elenco { list-style: none; padding: 0; display: grid; gap: 14px; }
-.elenco li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; }
-.elenco i { width: 34px; height: 46px; }
-.elenco b { display: block; font: 500 18px/1.15 var(--font); }
-.elenco small { font-size: 14px; color: var(--tenue); }
-.elenco .elenco-vuoto { display: block; color: var(--tenue); font-size: 15px; }
-.righe { display: grid; gap: 6px; font-size: 15px; }
-.righe div { display: flex; justify-content: space-between; gap: 16px; }
-.righe dt { color: var(--tenue); }
-.righe dd { text-align: right; }
-.invito { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-.invito input { height: 44px; font-size: 15px; min-width: 0; }
-.invito button { height: 44px; padding: 0 16px; border-radius: 12px; border: 0; background: #2F3954; font-size: 15px; }
-.programma .btn-largo { margin-top: 24px; background: #2F3954; }
-.programma .tmdb { margin-top: 16px; }
+.biglietto-testa { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.biglietto-testa h2 { font: 500 20px/1.1 var(--font); }
+.biglietto .link { color: var(--inchiostro-tenue); }
+.programma .btn-largo { margin-top: 12px; }
 
 /* ============================================================
    Schermi larghi
@@ -492,34 +532,24 @@ button.marchio { min-height: 44px; }
   .screen { padding-top: 24px; padding-left: 32px; padding-right: 32px; }
   .marchio { font-size: 22px; }
 
-  .home { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: 56px; padding: 72px 0 24px; }
-  .schermino { width: 100%; }
-  .schermino + .fila { gap: 16px; }
-  .passi { grid-template-columns: repeat(3, 1fr); gap: 32px; }
-  .come { padding-top: 64px; }
+  .home { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: 56px; }
   .soglie { grid-template-columns: 1fr 1fr; }
   .numeri { grid-template-columns: repeat(3, 1fr); }
   .numero:last-child { grid-column: auto; }
   .modulo, .pagina { padding-top: 48px; }
 
   .screen-sala.is-active { padding-bottom: 24px; }
-  .sala { grid-template-columns: minmax(0, 1fr) 320px; column-gap: 48px; }
   .barra-info-sala { display: inline; }
-  .apri-programma, .chiudi-programma, .fondale { display: none; }
-  .schermo { grid-column: 1; grid-row: 1; margin: 24px 0 20px; }
-  .sala .fila { grid-column: 1; grid-row: 2; gap: 16px; }
-  .sala .schienale { width: 64px; height: 46px; }
-  .piede { grid-column: 1; grid-row: 3; width: min(100%, 460px); justify-self: center; margin-top: 16px; }
-  .programma {
-    position: static; z-index: auto; /* si spegne insieme alla sala */
-    grid-column: 2; grid-row: 1 / 4; align-self: start; margin-top: 24px;
-    max-height: none; overflow: visible;
-    transform: none; visibility: visible; transition: none;
-    border-radius: 16px; padding: 20px;
-  }
+  .piede { width: min(100%, 460px); justify-self: center; }
+  .programma { top: 0; height: max-content; margin: auto; transform: scale(0.96); opacity: 0; transition: transform 200ms var(--uscita), opacity 200ms ease-out, visibility 0s linear 200ms; }
+  .programma-aperto .programma { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .voto-btn, .minore, .apri-programma, .programma, .fondale, .spia, .schienale, .cortesia i,
+  .btn, .voto-btn, .minore, .apri-programma, .programma, .fondale, .schienale, .trama,
   .chip span, .finalista, .finalista-schermo, .soglia-card, .scelta-modo-btn, .link { transition: none; }
+  .omino *, .tenda, .sigla-logo { animation: none; }
+  .tenda { display: none; }
+  .sigla { animation: sigla-salta 300ms ease-out 700ms forwards; }
+  .sigla-scena { animation: none; }
 }

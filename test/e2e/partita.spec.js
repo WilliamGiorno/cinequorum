@@ -30,9 +30,14 @@ test("due giocatori votano lo stesso film e arrivano al match insieme", async ({
 
   const punteggio = host.pagina.locator('.card[data-pos="sopra"] .punteggio');
   await expect(punteggio).toContainText("7,4");
+  const sopra = host.pagina.locator('.card[data-pos="sopra"]');
+  await expect(sopra.getByText("Una trama abbastanza lunga")).toBeHidden();
+  await sopra.getByRole("button", { name: "Trama" }).click();
+  await expect(sopra.getByText("Una trama abbastanza lunga")).toBeVisible();
+  await sopra.getByRole("button", { name: "Chiudi" }).click();
   await vota(host.pagina, "Sì");
   await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
-  await expect(punteggio, "solo tre voti su TMDB").toHaveText("Ancora pochi voti");
+  await expect(punteggio, "solo tre voti su TMDB").toHaveText("Pochi voti");
   await expect(ospite.pagina.locator("#fila")).toHaveAttribute("aria-label", /Hanno già votato questo film: 1/);
   await expect(ospite.pagina.locator("#proiezione"), "un sì su due non basta").toBeHidden();
 
@@ -40,10 +45,18 @@ test("due giocatori votano lo stesso film e arrivano al match insieme", async ({
   for (const { pagina } of [host, ospite]) {
     await expect(pagina.locator("#p-titolo")).toHaveText("Alien");
     await expect(pagina.locator("#p-voti")).toHaveText("2 sì su 2. Maggioranza raggiunta.");
-    await pagina.getByRole("button", { name: "Riaccendi le luci" }).click();
-    await expect(pagina.locator("#match-list")).toContainText("Alien");
+    await pagina.getByRole("button", { name: "Continua a votare" }).click();
     await expect(titolo(pagina, "Il Grande Lebowski")).toBeVisible();
+    await pagina.getByRole("button", { name: /In programma/ }).click();
+    await expect(pagina.getByRole("dialog").getByText("Alien")).toBeVisible();
+    await pagina.getByRole("dialog").getByRole("button", { name: "Chiudi", exact: true }).click();
   }
+
+  // "Guardiamo questo" mette in testa al riepilogo proprio il film sullo schermo
+  await vota(host.pagina, "Sì");
+  await vota(ospite.pagina, "Sì");
+  await host.pagina.getByRole("button", { name: "Guardiamo questo" }).click();
+  await expect(host.pagina.locator("#summary-list li")).toHaveText([/Il Grande Lebowski/, /Alien/]);
 
   // agli altri arrivano solo i conteggi: mai l'identità né la decisione di un altro
   expect(ospite.ricevuti.join()).not.toContain(await uid(host.pagina));
@@ -99,6 +112,7 @@ test("se la connessione cade non si vota a vuoto, poi si riprende da dove si era
   const host = await apriGiocatore(browser);
   const rete = await controllaRete(host.pagina);
   await creaStanza(host);
+  await host.pagina.getByRole("button", { name: "Inizia a votare" }).click();
   await vota(host.pagina, "No");
   await expect(titolo(host.pagina, "Il Grande Lebowski")).toBeVisible();
 
@@ -112,6 +126,48 @@ test("se la connessione cade non si vota a vuoto, poi si riprende da dove si era
   await vota(host.pagina, "No");
   await expect(titolo(host.pagina, "Whiplash")).toBeVisible();
   await chiudi(host);
+});
+
+test("si invita copiando il link, e chi lo incolla dalla home entra", async ({ browser }) => {
+  const host = await apriGiocatore(browser, { permissions: ["clipboard-read", "clipboard-write"] });
+  const ospite = await apriGiocatore(browser);
+  await creaStanza(host);
+  await host.pagina.getByRole("button", { name: "Invita il gruppo" }).click();
+  await expect(host.pagina.getByText("Link copiato")).toBeVisible();
+  const link = await host.pagina.evaluate(() => navigator.clipboard.readText());
+
+  await ospite.pagina.goto("/");
+  await ospite.pagina.getByRole("button", { name: "Ho un invito" }).click();
+  await ospite.pagina.getByLabel("Il tuo nome").fill("Giulia");
+  await ospite.pagina.getByLabel("Link di invito").fill("https://esempio.it/");
+  await ospite.pagina.getByRole("button", { name: "Entra in sala" }).click();
+  await expect(ospite.pagina.getByText("Questo link non è completo")).toBeVisible();
+  await ospite.pagina.getByLabel("Link di invito").fill(link);
+  await ospite.pagina.getByRole("button", { name: "Entra in sala" }).click();
+  for (const { pagina } of [host, ospite]) await expect(titolo(pagina, "Alien"), "arrivato qualcuno, si vota").toBeVisible();
+  await chiudi(host, ospite);
+});
+
+test("una stanza nuova riparte da capo, e «Ho un invito» chiede sempre il link", async ({ browser }) => {
+  const { host, ospite, link } = await salaPerDue(browser, { reducedMotion: "no-preference" });
+  for (const { pagina } of [host, ospite]) await vota(pagina, "Sì");
+  await host.pagina.getByRole("button", { name: "Continua a votare" }).click();
+  await expect(host.pagina.locator("#proiezione")).toBeHidden();
+  await host.pagina.getByRole("button", { name: /In programma/ }).click();
+  await expect(host.pagina.getByRole("dialog").getByRole("button", { name: "Chiudi", exact: true }), "il fuoco entra nel biglietto").toBeFocused();
+  await host.pagina.keyboard.press("Escape");
+
+  await host.pagina.getByRole("button", { name: "CineQuorum" }).click();
+  await creaStanza(host, { ricarica: false }); // controlla che si veda di nuovo l'invito
+  await expect(host.pagina.getByRole("button", { name: /In programma/ })).toBeHidden();
+
+  await host.pagina.getByRole("button", { name: "CineQuorum" }).click();
+  await host.pagina.getByRole("button", { name: "Ho un invito" }).click();
+  await host.pagina.getByLabel("Link di invito").fill(link);
+  await host.pagina.getByLabel("Il tuo nome").fill("Host");
+  await host.pagina.getByRole("button", { name: "Entra in sala" }).click();
+  await expect(titolo(host.pagina, "Il Grande Lebowski"), "di nuovo nella prima sala").toBeVisible();
+  await chiudi(host, ospite);
 });
 
 test("un link sbagliato lo dice", async ({ page }) => {
@@ -165,10 +221,30 @@ test("a mazzo finito senza match lo spareggio dà a tutti lo stesso film", async
   for (const { pagina } of [host, ospite]) await expect(pagina.locator("#p-voti")).toHaveText("Parità: ha deciso il sorteggio.");
   const vincitore = await host.pagina.locator("#p-titolo").textContent();
   await expect(ospite.pagina.locator("#p-titolo")).toHaveText(vincitore ?? "");
-  await host.pagina.getByRole("button", { name: "Riaccendi le luci" }).click();
+  await host.pagina.getByRole("button", { name: "Torna in sala" }).click();
   await expect(host.pagina.locator("#match-list")).toContainText("allo spareggio");
   await host.pagina.getByRole("button", { name: "Vedi il riepilogo" }).click();
   await expect(host.pagina.locator("#summary-list")).toContainText(vincitore ?? "");
   expect([...host.errori, ...ospite.errori]).toEqual([]);
   await chiudi(host, ospite);
+});
+
+test("la sigla parte all'apertura, si salta con un tocco e non torna ricaricando", async ({ browser }) => {
+  const { pagina, contesto, errori } = await apriGiocatore(browser, { sigla: true, reducedMotion: "no-preference" });
+  const sigla = pagina.locator("#sigla");
+  await pagina.goto("/");
+  await expect(sigla).toBeVisible();
+  await expect(sigla, "finisce da sola").toHaveCount(0);
+  await pagina.reload();
+  await expect(pagina.getByRole("button", { name: "Apri una stanza" })).toBeVisible();
+  await expect(sigla).toHaveCount(0);
+
+  const altra = await contesto.newPage(); // un'altra apertura la rivede
+  await altra.goto("/");
+  await altra.locator("#sigla").click();
+  await expect(altra.locator("#sigla")).toHaveCount(0, { timeout: 1500 });
+  await altra.getByRole("button", { name: "Ho un invito" }).click();
+  await expect(altra.locator("#join-fila .omino")).toHaveCount(3);
+  expect(errori).toEqual([]);
+  await contesto.close();
 });

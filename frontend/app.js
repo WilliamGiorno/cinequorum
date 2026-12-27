@@ -129,13 +129,29 @@ function showScreen(id) {
   $$(".screen").forEach((el) => el.classList.toggle("is-active", el.id === id));
   document.body.classList.toggle("in-sala", id === "view-room");
   window.scrollTo({ top: 0 });
+  if (id === "view-landing") mostraHome();
+  if (id === "view-join") $("#campo-link").hidden = !(/** @type {HTMLInputElement} */ ($("#join-link")).required = !state.roomId);
   if (id === "view-room") entraInSala();
   if (id === "view-summary") renderSummary();
   if (id === "view-history") renderHistory();
 }
 
+/** Si cambia stanza: niente di quella di prima deve restare. @param {string | null} id */
+function cambiaStanza(id) {
+  Object.assign(state, { roomId: id, people: 0, partecipanti: [], matches: [], deck: [], conteggi: {}, spareggio: null });
+  Object.assign(sala, { scelto: null, daInvitare: false, ultimo: null });
+  history.replaceState(null, "", id ? `?stanza=${id}` : location.pathname);
+}
+
+/** Le serate passate compaiono in home solo se ce n'è almeno una. */
+function mostraHome() { $("#btn-open-history").hidden = loadHistory().length === 0; }
+
 $("#btn-open-room").addEventListener("click", () => showScreen("view-create"));
-$("#btn-join-room").addEventListener("click", () => showScreen("view-join"));
+$("#btn-join-room").addEventListener("click", () => {
+  if (state.roomId) $campo("#join-link").value = linkInvito(); // la stanza di prima è proposta, non imposta
+  cambiaStanza(null);
+  showScreen("view-join");
+});
 $("#btn-back-landing").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-create-back").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-join-back").addEventListener("click", () => showScreen("view-landing"));
@@ -148,33 +164,20 @@ $("#btn-summary-to-history").addEventListener("click", () => showScreen("view-hi
 $("#btn-back-to-room").addEventListener("click", () => showScreen("view-room"));
 
 // ---------------------------------------------------------------
-// Home: lo schermo in piccolo mostra un match di esempio
-// ---------------------------------------------------------------
-
-function buildHomeScreen() {
-  const esempio = { key: "grande-lebowski", title: "Il Grande Lebowski", genre: "Commedia", tag: "commedia", releaseYear: "1998", posterPath: null };
-  const el = $("#home-schermo");
-  el.setAttribute("style", stileFoto(esempio));
-  el.innerHTML = `${formaDi(esempio)}<p>Stasera si guarda</p><strong>${esempio.title}</strong>`;
-}
-
-// ---------------------------------------------------------------
 // Join: chi arriva da un invito lascia solo il nome, nessun account
 // ---------------------------------------------------------------
 
 const joinNameInput = $campo("#join-name");
-const joinSubmitBtn = $pulsante("#btn-join-submit");
-
-joinNameInput.addEventListener("input", () => {
-  const name = joinNameInput.value.trim();
-  joinSubmitBtn.disabled = name.length === 0 || !state.roomId;
-  $("#join-seat-name").textContent = name || "Tu"; // la tua poltrona prende il nome mentre lo scrivi
-});
-
 $("#join-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const name = joinNameInput.value.trim();
-  if (!name) return;
+  if (!name) return joinNameInput.focus();
+  if (!state.roomId) {
+    const link = $campo("#join-link");
+    const id = link.value.match(/[0-9a-f]{64}/)?.[0];
+    if (!id) { avvisaBreve("Questo link non è completo: fattelo rimandare."); return link.focus(); }
+    cambiaStanza(id);
+  }
   state.participantName = name;
   showScreen("view-room");
 });
@@ -247,10 +250,17 @@ function initCreateRoomForm() {
   years.forEach((y) => fromSelect.appendChild(new Option(String(y), String(y))));
   years.forEach((y) => toSelect.appendChild(new Option(String(y), String(y), false, y === annoCorrente)));
   fromSelect.value = "2000";
+  // la riga chiusa dice già tutto: anni, piattaforme e soglia
+  const aggiornaRiepilogo = () => {
+    const piattaforme = $$('input[name="provider"]:checked').map((el) => /** @type {HTMLInputElement} */ (el).value);
+    const soglia = $campo('input[name="match-mode"]:checked').value === "unanimita" ? "all'unanimità" : "a\u00a0maggioranza";
+    $("#filtri-riepilogo").textContent = [CQMazzo.riepilogoAnni(Number(fromSelect.value), Number(toSelect.value), annoCorrente), piattaforme.join(", ") || "ovunque", soglia].join(" · ");
+  };
+  $(".altri-filtri").addEventListener("change", aggiornaRiepilogo);
   // "da" non può superare "a": gli anni impossibili non si possono scegliere
   const aggiornaAnni = () => {
     const [da, a] = [Number(fromSelect.value), Number(toSelect.value)];
-    $("#anni-riepilogo").textContent = CQMazzo.riepilogoAnni(da, a, annoCorrente);
+    aggiornaRiepilogo();
     for (const voce of /** @type {HTMLOptionElement[]} */ ($$("option", fromSelect))) voce.disabled = Number(voce.value) > a;
     for (const voce of /** @type {HTMLOptionElement[]} */ ($$("option", toSelect))) voce.disabled = Number(voce.value) < da;
   };
@@ -279,10 +289,9 @@ function initCreateRoomForm() {
       const risposta = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
       const esito = await risposta.json().catch(() => ({}));
       if (!risposta.ok) throw new Error(esito.errore ?? "Non riesco a creare la stanza: riprova.");
-      state.roomId = esito.roomId;
+      cambiaStanza(esito.roomId);
       state.participantName = "Host";
-      state.spareggio = null;
-      history.replaceState(null, "", `?stanza=${esito.roomId}`);
+      sala.daInvitare = true;
       nota.textContent = "";
       showScreen("view-room");
     } catch (errore) {
@@ -334,7 +343,7 @@ function creaSwipe(card, opzioni) {
   function giu(e) {
     if (!attivo || (e.pointerType === "mouse" && e.button !== 0)) return;
     // il pulsante e il testo aperto, che scorre, non trascinano la card
-    if (/** @type {Element} */ (e.target).closest(".leggi, .aperta .card-testo")) return;
+    if (/** @type {Element} */ (e.target).closest(".apri-trama, .trama")) return;
     premuto = true;
     gsap.killTweensOf(card);
     const x0 = dove("x");
@@ -434,7 +443,7 @@ function creaSwipe(card, opzioni) {
 // ---------------------------------------------------------------
 
 const schermo = $("#schermo");
-/** @type {{ swipe: ReturnType<typeof creaSwipe> | null, corrente: FilmMazzo | null, ultimo: { film: FilmMazzo, match: boolean, dir: number } | null, matchAperto: boolean, fineInSospeso: boolean, sequenza: gsap.core.Timeline | null, timerFine: number | undefined, timerMatch: number | undefined, collegata: boolean, assente: boolean, rimescolata: string | null, tentativi: number, timerRete: number | undefined }} */
+/** @type {{ swipe: ReturnType<typeof creaSwipe> | null, corrente: FilmMazzo | null, ultimo: { film: FilmMazzo, match: boolean, dir: number } | null, matchAperto: boolean, fineInSospeso: boolean, sequenza: gsap.core.Timeline | null, timerFine: number | undefined, timerMatch: number | undefined, collegata: boolean, assente: boolean, daInvitare: boolean, scelto: number | null, rimescolata: string | null, tentativi: number, timerRete: number | undefined }} */
 const sala = {
   swipe: null,
   corrente: null,        // il film sullo schermo
@@ -445,6 +454,8 @@ const sala = {
   timerFine: undefined,
   timerMatch: undefined,
   collegata: false,      // la stanza ci ha mandato il suo stato: si può votare
+  scelto: null,          // il film di "Guardiamo questo"
+  daInvitare: false,     // stanza appena aperta: prima del mazzo si manda il link
   assente: false,        // il link porta a una stanza che non esiste
   rimescolata: null,     // la stanza in cui abbiamo rimescolato il mazzo
   tentativi: 0,          // riconnessioni fallite di fila
@@ -466,26 +477,25 @@ function creaCard(film, pos) {
   const el = document.createElement("article");
   const voto = CQMazzo.votoAffidabile(film);
   const punteggio = voto
-    ? `<p class="punteggio"><span class="sr">Voto TMDB </span><span aria-hidden="true">★</span> <b>${voto}</b><small>/10</small></p>`
-    : `<p class="punteggio punteggio-assente">Ancora pochi voti</p>`;
+    ? `<p class="punteggio"><span class="sr">Voto TMDB </span><span aria-hidden="true">★</span> <b>${voto}</b></p>`
+    : `<p class="punteggio">Pochi voti</p>`;
   el.className = "card riquadro";
   el.dataset.pos = pos;
   el.dataset.id = String(film.id);
   el.setAttribute("style", stileFoto(film));
   el.setAttribute("aria-label", `${film.title}, ${film.releaseYear}`);
   el.innerHTML = `
-    ${formaDi(film)}
+    <div class="foto">${formaDi(film)}</div>
+    ${punteggio}
     <span class="etichetta etichetta-si" aria-hidden="true">Sì, lo guarderei</span>
     <span class="etichetta etichetta-no" aria-hidden="true">No, passo</span>
     <div class="card-testo">
-      <div class="card-testa">
-        <p class="card-meta">${rigaDati(film.genre, film.releaseYear)}</p>
-        ${punteggio}
-      </div>
       <h2 class="titolo">${escapa(film.title)}</h2>
-      <p class="sinossi">${escapa(film.overview)}</p>
-      <button type="button" class="leggi" aria-expanded="false" hidden>Leggi tutto</button>
+      <p class="card-meta">${rigaDati(film.genre, film.releaseYear)}</p>
     </div>
+    ${film.overview ? `
+    <div class="trama" tabindex="0"><p class="trama-titolo">${escapa(film.title)}</p><p>${escapa(film.overview)}</p></div>
+    <button type="button" class="apri-trama" aria-expanded="false">Trama</button>` : ""}
     <div class="velo" aria-hidden="true"></div>`;
   return el;
 }
@@ -496,18 +506,11 @@ function attiva(card) {
   card.removeAttribute("aria-hidden");
   card.inert = false;
   sala.corrente = state.deck.find((m) => m.id === Number(card.dataset.id)) ?? null;
-  const leggi = $(".leggi", card);
-  const sinossi = $(".sinossi", card);
-  // serve solo se titolo o trama sono tagliati; si rimisura quando la card cambia dimensione
-  new ResizeObserver(() => {
-    if (card.classList.contains("aperta")) return;
-    leggi.hidden = ![sinossi, $(".titolo", card)].some((testo) => testo.scrollHeight > testo.clientHeight + 8);
-  }).observe(card);
-  leggi.addEventListener("click", () => {
+  const trama = /** @type {HTMLElement | null} */ (card.querySelector(".apri-trama"));
+  trama?.addEventListener("click", () => {
     const aperta = card.classList.toggle("aperta");
-    leggi.setAttribute("aria-expanded", String(aperta));
-    leggi.textContent = aperta ? "Riduci" : "Leggi tutto";
-    $(".card-testo", card).scrollTop = 0;
+    trama.setAttribute("aria-expanded", String(aperta));
+    trama.textContent = aperta ? "Chiudi" : "Trama";
   });
   const si = $(".etichetta-si", card);
   const no = $(".etichetta-no", card);
@@ -552,7 +555,6 @@ function monta() {
   $("#fine").hidden = true;
   $("#spareggio").hidden = true;
   if (spareggioAperto()) { mostraSpareggio(); return null; }
-  $$(".poltrona", $("#fila")).forEach((sedia) => sedia.classList.remove("votato"));
   const film = pendenti()[0];
   if (!film) { mostraFine(); return null; }
   const el = creaCard(film, "sopra");
@@ -588,13 +590,12 @@ function mostraCodiceSala() {
 
 function entraInSala() {
   mostraCodiceSala();
-  $("#stat-you").textContent = state.participantName;
-  const invito = $campo(".invito input");
-  invito.value = linkInvito();
-  invito.title = invito.value;
   renderFila();
   renderMatches();
   sala.assente = false;
+  document.body.classList.remove("sala-assente");
+  $("#fine").hidden = true;
+  $("#benvenuto").hidden = !sala.daInvitare;
   sala.tentativi = 0;
   scollega(); // finché non arriva lo stato non si vota
   connettiStanza();
@@ -609,6 +610,25 @@ function scollega() {
 
 /** Un avviso visibile in alto; vuoto lo toglie. @param {string} testo */
 function avvisa(testo) { $("#avviso").textContent = testo; }
+
+const RETE_PERSA = "Connessione persa: mi ricollego…";
+/** @type {number | undefined} */
+let timerAvviso;
+/** Un avviso che se ne va da solo. @param {string} testo */
+function avvisaBreve(testo) {
+  avvisa(testo);
+  clearTimeout(timerAvviso);
+  timerAvviso = setTimeout(() => {
+    if ($("#avviso").textContent !== testo) return;
+    const senzaRete = document.body.classList.contains("in-sala") && !sala.collegata && !sala.assente;
+    avvisa(senzaRete ? RETE_PERSA : "");
+  }, 2600);
+}
+
+function chiudiBenvenuto() {
+  sala.daInvitare = false;
+  $("#benvenuto").hidden = true;
+}
 
 function lasciaSala() {
   chiudiMatch(true);
@@ -631,7 +651,6 @@ function registra(status) {
   film.status = status;
   sala.ultimo = { film, match: false, dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
   invia({ tipo: "swipe", movieId: film.id, decisione: status });
-  if (status !== "vetoed") $(".poltrona.tu", $("#fila"))?.classList.add("votato");
 
   const r = ridotto();
   const prossima = cardSotto();
@@ -648,7 +667,7 @@ function registra(status) {
   updateStats();
 }
 
-const occupato = () => !sala.collegata || spareggioAperto() || sala.matchAperto || document.body.classList.contains("programma-aperto");
+const occupato = () => !sala.collegata || spareggioAperto() || sala.matchAperto || sala.daInvitare || document.body.classList.contains("programma-aperto");
 
 /** @param {boolean} si */
 function vota(si) {
@@ -663,7 +682,7 @@ function vetoCurrent() {
   sala.swipe.disattiva();
   gsap.killTweensOf(card);
   gsap.to(card, { y: 40, scale: 0.92, opacity: 0, duration: ridotto() ? 0.15 : 0.3, ease: "power2.out", onComplete: () => card.remove() });
-  $("#annuncio").textContent = `${film.title} è vietato per stasera.`;
+  avvisaBreve(`«${film.title}» è escluso per tutti. Con Riavvolgi ci ripensi.`);
   registra("vetoed");
 }
 
@@ -720,7 +739,7 @@ function connettiStanza() {
     state.ws = null;
     const maiEntrati = !sala.collegata;
     scollega();
-    avvisa("Connessione persa: mi ricollego…");
+    avvisa(RETE_PERSA);
     sala.timerRete = setTimeout(connettiStanza, Math.min(15_000, 1000 * 2 ** sala.tentativi++));
     if (!maiEntrati) return;
     // un WebSocket rifiutato non dice perché: la stessa richiesta senza upgrade sì
@@ -737,9 +756,17 @@ function mostraStanzaAssente() {
   $("#spareggio").hidden = true;
   const fine = $("#fine");
   fine.innerHTML = `
+    <span class="schienale" aria-hidden="true"></span>
     <h2>Questa sala non esiste</h2>
     <p>Il link non è completo o è sbagliato: fattelo rimandare.</p>
-    <div class="fine-azioni"><button class="btn btn-primario" id="btn-sala-assente">Torna alla home</button></div>`;
+    <div class="fine-azioni">
+      <button class="btn btn-primario" id="btn-sala-nuova">Apri una stanza</button>
+      <button class="link" id="btn-sala-assente">Torna alla home</button>
+    </div>`;
+  document.body.classList.add("sala-assente");
+  chiudiBenvenuto();
+  cambiaStanza(null);
+  $("#btn-sala-nuova").addEventListener("click", () => showScreen("view-create"));
   $("#btn-sala-assente").addEventListener("click", () => showScreen("view-landing"));
   fine.hidden = false;
   schermo.inert = false;
@@ -786,10 +813,6 @@ function riceviMessaggio(messaggio) {
       }
     }
     const vincitore = aggiungiVincitore();
-    $("#cortesia").innerHTML = state.deck.length <= 12 ? "<i></i>".repeat(state.deck.length) : "";
-    $("#stat-people").textContent = `${state.people} persone`;
-    $("#stat-threshold").textContent = state.filters.mode === "unanimita" ? "i sì di tutti" : "i sì di più di metà sala";
-    $("#stat-providers").textContent = state.filters.providers.length === 0 ? "nessuna preferenza" : state.filters.providers.join(", ");
     renderFila();
     renderMatches();
     saveHistorySession(); // i match scattati mentre non c'eri
@@ -803,7 +826,6 @@ function riceviMessaggio(messaggio) {
     state.conteggi = messaggio.conteggi;
     state.partecipanti = messaggio.partecipanti;
     state.people = messaggio.partecipanti.length;
-    $("#stat-people").textContent = `${state.people} persone`;
     renderFila();
     riceviSpareggio(messaggio.spareggio);
     return;
@@ -950,14 +972,16 @@ schermo.addEventListener("click", (e) => {
 /** Come un film è finito in programma. @param {FilmMazzo} m */
 const comeHaVinto = (m) => (m.spareggio ? "allo spareggio" : `${m.voteCount} sì`);
 
-// La fila: una poltrona a testa. La spia dice chi ha già votato il film sullo schermo, non cosa ha votato.
+// La fila: una poltrona a testa.
 function renderFila() {
-  $("#fila").innerHTML = state.partecipanti
+  if (state.people > 1) chiudiBenvenuto();
+  $$("#fila .poltrona").forEach((sedia) => sedia.remove());
+  $("#fila").insertAdjacentHTML("beforeend", state.partecipanti
     .map((nome) => {
       const sono = nome === state.participantName;
-      return `<li class="poltrona${sono ? " tu" : ""}"><i class="spia"></i><span class="schienale"></span><span class="nome">${escapa(sono ? "Tu" : nome)}</span></li>`;
+      return `<li class="poltrona${sono ? " tu" : ""}"><span class="schienale"></span><span class="nome">${escapa(sono ? "Tu" : nome)}</span></li>`;
     })
-    .join("");
+    .join(""));
   descriviFila();
 }
 
@@ -969,32 +993,31 @@ function descriviFila() {
   $("#fila").setAttribute("aria-label", `In sala: ${state.people} persone. Hanno già votato questo film: ${votanti}.`);
 }
 
+/**
+ * Le righe del biglietto, uguali in sala e nel riepilogo.
+ * @param {FilmMazzo[]} film
+ */
+const vociBiglietto = (film) => film
+  .map((m) => `<li style="${stileFoto(m)}"><span class="foto">${formaDi(m)}</span><span><b>${escapa(m.title)}</b><small>${rigaDati(comeHaVinto(m), m.genre, m.releaseYear)}</small></span></li>`)
+  .join("");
+
 function renderMatches() {
-  const list = $("#match-list");
   $("#n-match").textContent = String(state.matches.length);
-  if (state.matches.length === 0) {
-    list.innerHTML = `<li class="elenco-vuoto">Ancora niente. Quando un film raggiunge la soglia, lo trovi&nbsp;qui.</li>`;
-    return;
-  }
-  list.innerHTML = state.matches
-    .map((m) => `<li style="${stileFoto(m)}"><i></i><span><b>${escapa(m.title)}</b><small>${rigaDati(comeHaVinto(m), m.genre, m.releaseYear)}</small></span></li>`)
-    .join("");
+  $("#apri-programma").hidden = state.matches.length === 0;
+  $("#match-list").innerHTML = vociBiglietto(state.matches);
 }
 
 function updateStats() {
   const daVotare = new Set(pendenti());
   $("#stat-remaining").textContent = String(daVotare.size);
-  $$("#cortesia i").forEach((d, i) => d.classList.toggle("spenta", !daVotare.has(state.deck[i])));
   const annullabile = sala.collegata && !spareggioAperto() && sala.ultimo !== null && !sala.ultimo.match;
   $pulsante("#btn-rewind").disabled = !annullabile;
-  $("#rewind-nota").textContent = annullabile ? "annulla l'ultimo voto" : "niente da annullare";
   const finito = daVotare.size === 0;
   $pulsante("#btn-rent").disabled = $pulsante("#btn-pass").disabled = $pulsante("#btn-veto").disabled = finito || !sala.collegata || spareggioAperto();
 }
 
 function mostraFine() {
   togliCard();
-  $$(".poltrona", $("#fila")).forEach((s) => s.classList.remove("votato"));
   updateStats();
   const hasMatches = state.matches.length > 0;
   const { spareggio } = state;
@@ -1003,13 +1026,16 @@ function mostraFine() {
   const daRimescolare = CQMazzo.rimescolabili(state.deck, state.matches).length > 0;
   const fine = $("#fine");
   fine.innerHTML = `
+    ${hasMatches ? `<div class="fine-locandine">${state.matches.slice(0, 3).map((m) => `<span class="foto" style="${stileFoto(m)}">${formaDi(m)}</span>`).join("")}</div>` : ""}
     <h2>Fine del mazzo</h2>
-    <p>Avete visto tutti i film disponibili stasera${hasMatches ? "." : ", e nessun match è scattato."}</p>
+    <p>${hasMatches ? "Il film di stasera c'è." : "Avete visto tutti i film, e nessun match è scattato."}</p>
     ${seguito}
     <div class="fine-azioni">
       ${hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : ""}
-      ${daRimescolare ? `<button class="btn btn-secondario" id="btn-new-deck">Rimescola il mazzo</button>` : ""}
+      ${daRimescolare ? `<button class="${hasMatches ? "link" : "btn btn-secondario"}" id="btn-new-deck">Rimescola il mazzo</button>` : ""}
+      ${$pulsante("#btn-rewind").disabled ? "" : `<button class="link" id="btn-ripensaci">Annulla l'ultimo voto</button>`}
     </div>`;
+  fine.querySelector("#btn-ripensaci")?.addEventListener("click", riavvolgi);
   if (daRimescolare) $("#btn-new-deck").addEventListener("click", openNewDeck);
   if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
   const primaVolta = fine.hidden;
@@ -1043,7 +1069,7 @@ function openNewDeck() {
 // ---------------------------------------------------------------
 // Il momento del match: le luci di sala si spengono piano, come
 // quando parte il film. Resta acceso solo lo schermo, con il titolo
-// scelto. "Riaccendi le luci" riporta al mazzo.
+// scelto. "Continua a votare" riaccende le luci.
 // ---------------------------------------------------------------
 
 /**
@@ -1057,8 +1083,8 @@ function apriMatch(film, voti, nota) {
   chiudiProgramma();
   const pro = $("#proiezione");
   pro.setAttribute("style", stileFoto(film));
-  pro.querySelector(".forma, .poster")?.remove();
-  pro.insertAdjacentHTML("afterbegin", formaDi(film));
+  $("#p-foto").innerHTML = formaDi(film);
+  $("#btn-celebration-continue").textContent = pendenti().length ? "Continua a votare" : "Torna in sala";
   $("#p-titolo").textContent = film.title;
   $("#p-voti").textContent = voti;
   $("#m-nota").textContent = nota;
@@ -1066,7 +1092,8 @@ function apriMatch(film, voti, nota) {
 
   const zonaVoto = $("#zona-voto");
   const zonaMatch = $("#zona-match");
-  const pulsante = $("#btn-celebration-continue");
+  const pulsante = $("#btn-guardiamo");
+  pulsante.onclick = () => { sala.scelto = film.id; showScreen("view-summary"); };
   const card = $$(".card, .fine, .spareggio", schermo);
   const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti")];
   zonaVoto.inert = true;
@@ -1142,11 +1169,14 @@ function chiudiMatch(subito = false) {
 }
 
 // ---------------------------------------------------------------
-// Il pannello "In programma" (su telefono sale dal basso)
+// Il biglietto della serata (su telefono sale dal basso)
 // ---------------------------------------------------------------
 
 function apriProgramma() {
-  if (sala.matchAperto) return;
+  if (sala.matchAperto) { // il tocco non si perde: le luci tornano su subito e si apre il biglietto
+    chiudiMatch();
+    sala.sequenza?.progress(1);
+  }
   document.body.classList.add("programma-aperto");
   $("#chiudi-programma").focus({ preventScroll: true });
 }
@@ -1170,6 +1200,7 @@ $("#btn-pass").addEventListener("click", () => vota(false));
 $("#btn-veto").addEventListener("click", vetoCurrent);
 $("#btn-rewind").addEventListener("click", riavvolgi);
 $("#btn-celebration-continue").addEventListener("click", () => chiudiMatch());
+$("#btn-inizia").addEventListener("click", chiudiBenvenuto);
 
 document.addEventListener("keydown", (e) => {
   if (!$("#view-room").classList.contains("is-active")) return;
@@ -1182,19 +1213,31 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "z" || e.key === "Z" || e.key === "Backspace") riavvolgi();
 });
 
-const inviteInput = /** @type {HTMLInputElement} */ ($(".invito input"));
-
-$("#btn-copy-invite").addEventListener("click", async () => {
+/**
+ * Su telefono il menu di condivisione, altrimenti si copia.
+ * @param {{ text?: string, url?: string }} cosa
+ * @param {string} copiato
+ */
+async function condividi(cosa, copiato) {
+  const testo = [cosa.text, cosa.url].filter(Boolean).join(" ");
   try {
-    await navigator.clipboard.writeText(inviteInput.value);
-    const btn = $("#btn-copy-invite");
-    const original = btn.textContent;
-    btn.textContent = "Copiato";
-    setTimeout(() => (btn.textContent = original), 1600);
-  } catch {
-    inviteInput.select();
+    if (navigator.maxTouchPoints > 0 && navigator.share) return await navigator.share(cosa);
+    await navigator.clipboard.writeText(testo);
+    avvisaBreve(copiato);
+  } catch (errore) {
+    if (errore instanceof DOMException && errore.name === "AbortError") return; // ha chiuso il menu
+    prompt("Copia da qui:", testo);
   }
+}
+
+$$("[data-invita]").forEach((b) => b.addEventListener("click", () => condividi({ url: linkInvito() }, "Link copiato: mandalo al gruppo.")));
+$("#btn-condividi").addEventListener("click", () => {
+  const titoli = perVoti().map((m) => m.title);
+  condividi({ text: `Stasera si guarda ${titoli[0]}.${titoli.length > 1 ? ` In lista anche: ${titoli.slice(1).join(", ")}.` : ""}` }, "Copiato: incollalo nel gruppo.");
 });
+
+const OGGI = new Date().toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
+$$("[data-oggi]").forEach((el) => { el.textContent = OGGI; });
 
 // ---------------------------------------------------------------
 // Cronologia del gruppo — persistita in localStorage, per questo
@@ -1203,7 +1246,7 @@ $("#btn-copy-invite").addEventListener("click", async () => {
 
 const HISTORY_KEY = "cinequorum_history_v1";
 
-/** @typedef {{ id: string, date: string, matches: { key: string, title: string, genre: string, tag: string, voteCount?: number }[] }} SerataSalvata */
+/** @typedef {{ id: string, date: string, matches: { key: string, title: string, genre: string, tag: string, voteCount?: number, posterPath?: string | null }[] }} SerataSalvata */
 
 /** @returns {SerataSalvata[]} */
 function loadHistory() {
@@ -1223,7 +1266,7 @@ function saveHistorySession() {
     const record = {
       id: state.roomId,
       date: existing?.date ?? new Date().toISOString(),
-      matches: state.matches.map((m) => ({ key: m.key, title: m.title, genre: m.genre, tag: m.tag, voteCount: m.voteCount })),
+      matches: state.matches.map((m) => ({ key: m.key, title: m.title, genre: m.genre, tag: m.tag, voteCount: m.voteCount, posterPath: m.posterPath })),
     };
     if (existing) {
       Object.assign(existing, record);
@@ -1248,6 +1291,7 @@ function renderHistory() {
 
   const allMatches = history.flatMap((s) => s.matches);
 
+  statsEl.hidden = history.length < 5; // con poche serate i numeri non dicono niente
   statsEl.innerHTML = `
     <div class="numero"><span class="value">${history.length}</span><span class="label">Serate registrate</span></div>
     <div class="numero"><span class="value">${allMatches.length}</span><span class="label">Film scelti in totale</span></div>
@@ -1265,7 +1309,7 @@ function renderHistory() {
       return `
         <li class="serata">
           <p class="serata-data">${date}</p>
-          <p class="serata-titoli">${s.matches.map((m) => escapa(m.title)).join(" · ")}</p>
+          <ul class="elenco">${s.matches.map((m) => `<li style="${stileFoto(m)}"><span class="foto">${formaDi({ tag: m.tag, posterPath: m.posterPath ?? null })}</span><b>${escapa(m.title)}</b></li>`).join("")}</ul>
         </li>`;
     })
     .join("");
@@ -1276,41 +1320,28 @@ function renderHistory() {
 // col numero di sì: un ordine che qui ha senso mostrare.
 // ---------------------------------------------------------------
 
+/** Prima il film scelto con "Guardiamo questo", poi per numero di sì. */
+const perVoti = () => [...state.matches].sort((a, b) => Number(b.id === sala.scelto) - Number(a.id === sala.scelto) || (b.voteCount ?? 0) - (a.voteCount ?? 0));
+
 function renderSummary() {
-  const list = $("#summary-list");
-
-  if (state.matches.length === 0) {
-    list.innerHTML = `
-      <li class="vuoto">
-        <p>Nessun match ancora stasera.</p>
-        <button class="btn btn-primario" id="btn-summary-back">Torna in sala</button>
-      </li>`;
-    $("#btn-summary-back").addEventListener("click", () => showScreen("view-room"));
-    return;
-  }
-
-  const ranked = [...state.matches].sort((a, b) => (b.voteCount ?? 0) - (a.voteCount ?? 0));
-  list.innerHTML = ranked
-    .map(
-      (m, i) => `
-      <li class="riepilogo-voce" style="${stileFoto(m)}">
-        <span class="riepilogo-posto">${i + 1}</span>
-        <i></i>
-        <div>
-          <h3>${escapa(m.title)}</h3>
-          <small>${rigaDati(m.genre, comeHaVinto(m))}</small>
-        </div>
-      </li>`
-    )
-    .join("");
+  const nessuno = state.matches.length === 0;
+  $("#summary-titolo").textContent = nessuno ? "Nessun match, per ora" : "Stasera si guarda";
+  $(".biglietto-grande").hidden = nessuno;
+  $("#btn-condividi").hidden = nessuno;
+  $("#summary-list").innerHTML = vociBiglietto(perVoti());
 }
 
 // ---------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------
 
-buildHomeScreen();
+// chi arriva da un invito trova la stessa compagnia in sala
+$$("#home-fila .poltrona").forEach((sedia, i) => {
+  const omino = $(".omino", sedia);
+  if (omino) $$("#join-fila .poltrona")[i].prepend(omino.cloneNode(true));
+});
 initCreateRoomForm();
+mostraHome();
 
 const stanzaDaLink = new URLSearchParams(location.search).get("stanza");
 if (stanzaDaLink && RE_ID_STANZA.test(stanzaDaLink)) {

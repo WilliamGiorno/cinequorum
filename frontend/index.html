@@ -15,6 +15,18 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- la sigla: il sipario si apre sul logo, si richiude e si riapre sull'app. Un tocco o un tasto la salta. -->
+  <div class="sigla" id="sigla" aria-hidden="true">
+    <div class="sigla-scena">
+      <div class="sigla-logo">
+        <svg viewBox="0 0 64 64"><rect x="6" y="8" width="52" height="30" rx="4" fill="#F3EEE4"/><g fill="#C2473D"><path d="M6 58V50a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v8z"/><path d="M24 58V50a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v8z"/><path d="M42 58V50a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v8z"/></g></svg>
+        <span>CineQuorum</span>
+      </div>
+    </div>
+    <div class="tenda"></div>
+    <div class="tenda tenda-dx"></div>
+  </div>
+  <script src="sigla.js"></script>
   <!-- le luci di sala: un velo che scende piano quando scatta un match -->
   <div class="luci" id="luci" aria-hidden="true"></div>
 
@@ -24,51 +36,65 @@
   <main id="view-landing" class="screen is-active">
     <header class="barra">
       <span class="marchio">CineQuorum</span>
-      <button class="link" id="btn-open-history">Cronologia del gruppo</button>
+      <button class="link" id="btn-open-history" hidden>Le vostre serate</button>
     </header>
 
     <div class="home">
       <section class="home-testo">
         <h1>Nessuno vuole scegliere il film.</h1>
-        <p class="lede">
-          Aprite una stanza e mandate il link al gruppo. Votate tutti gli stessi film, ognuno per conto suo.
-          Quando abbastanza persone dicono sì allo stesso titolo scatta il match, e la serata è decisa.
-        </p>
+        <p class="lede">Votate in segreto. Quando siete d'accordo, si spengono le luci.</p>
         <div class="home-azioni">
           <button class="btn btn-primario" id="btn-open-room">Apri una stanza</button>
-          <button class="btn btn-secondario" id="btn-join-room">Ho un invito</button>
+          <button class="link" id="btn-join-room">Ho un invito</button>
         </div>
       </section>
 
       <!-- la sala in piccolo: uno schermo e la fila di poltrone -->
       <div class="home-sala" aria-hidden="true">
-        <div class="schermino" id="home-schermo"></div>
-        <ul class="fila">
-          <li class="poltrona"><span class="schienale"></span></li>
-          <li class="poltrona"><span class="schienale"></span></li>
-          <li class="poltrona"><span class="schienale"></span></li>
+        <div class="schermino"><p>Stasera si guarda…</p></div>
+        <ul class="fila con-omini" id="home-fila">
+          <li class="poltrona">
+            <svg class="omino" viewBox="0 0 54 74">
+              <path d="M11 60V42a11 11 0 0 1 11-11h8a11 11 0 0 1 11 11v18z" fill="#5E9FA3"/>
+              <g class="o-testa-pop"><g transform="translate(26 20) scale(1 1)"><circle r="9.5" fill="#E9B48F"/><circle cx="9.6" cy="1.5" r="1.9" fill="#E9B48F"/><path d="M7.5-6A9.9 9.9 0 1 0-5 8.6C-3.5 4-4-1 0-3.5 3-4.5 6-4 7.5-6z" fill="#8C5A3A"/><circle cx="5" cy="-1.5" r="1.1" fill="#1A2030"/><ellipse cx="7" cy="4.5" rx="1.8" ry="1.5" fill="#1A2030"/></g></g>
+              <g fill="#F6CD92"><circle cx="43" cy="22" r="3"/><circle cx="48" cy="21" r="3.2"/><circle cx="52" cy="22.5" r="2.8"/></g>
+              <path d="M39 23h17l-2.5 18h-12z" fill="#F3EEE4"/><path d="M42.5 23h3.5l.500 18h-2.5zM49.5 23h3.5l-2 18h-2.2z" fill="#C2473D"/>
+              <g class="o-chicco-x"><circle class="o-chicco" cx="46" cy="19" r="2.6" fill="#F6CD92"/></g>
+              <g class="o-chicco-x o-dopo"><circle class="o-chicco" cx="46" cy="19" r="2.2" fill="#F3EEE4"/></g>
+              <g class="o-braccio"><path d="M36 37 43 25" stroke="#5E9FA3" stroke-width="6" stroke-linecap="round"/><circle cx="43.5" cy="23.5" r="3" fill="#E9B48F"/></g>
+            </svg>
+            <span class="schienale"></span>
+          </li>
+          <li class="poltrona">
+            <svg class="omino" viewBox="0 0 54 74">
+              <!-- la poltrona della fila davanti, con i piedi sopra -->
+              <path d="M37 72V20a9 9 0 0 1 9-9h13a9 9 0 0 1 9 9v52z" fill="#8E2F2A"/><rect x="43" y="15" width="19" height="2" rx="1" fill="#fff" opacity=".18"/>
+              <path d="M8 60V44a11 11 0 0 1 11-11h6a11 11 0 0 1 11 11v16z" fill="#E2A24A"/>
+              <g class="o-testa-gambe"><g transform="translate(19 23) scale(1 1)"><circle r="9.5" fill="#C98A62"/><circle cx="9.6" cy="1.5" r="1.9" fill="#C98A62"/><path d="M7.5-6A9.9 9.9 0 1 0-5 8.6C-3.5 4-4-1 0-3.5 3-4.5 6-4 7.5-6z" fill="#C9CEDB"/><path d="M1-3h8.5v2.2a2.6 2.6 0 0 1-5.2 0L1-1.5z" fill="#1A2030"/><path d="M4 4.4q2 1.6 3.8 0" fill="none" stroke="#1A2030" stroke-width="1.1" stroke-linecap="round"/></g></g>
+              <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5">
+                <g class="o-gamba"><path d="M31 44 41 22 50 8" stroke="#46598A"/><path d="M50 7 54-1" stroke="#F3EEE4" stroke-width="6"/></g>
+                <g class="o-gamba o-dopo"><path d="M35 45 47 24 58 9" stroke="#5B70A6"/><path d="M58 8 62 0" stroke="#F3EEE4" stroke-width="6"/></g>
+              </g>
+            </svg>
+            <span class="schienale"></span>
+          </li>
+          <li class="poltrona">
+            <svg class="omino" viewBox="0 0 54 74">
+              <g class="o-lei"><path d="M18 60V46q2-11 14-12h10a11 11 0 0 1 10 11v15z" fill="#D98A93"/><g transform="translate(52 26) rotate(16)"><circle r="9.5" fill="#F1C7A6"/><circle cx="9.6" cy="1.5" r="1.9" fill="#F1C7A6"/><path d="M7.5-6A10 10 0 0 0-10-2C-11.5 6-11 13-8 18L0 17C-3 10-4-1 0-3.5 3-4.5 6-4 7.5-6z" fill="#B5653B"/><path d="M3 -1q1.6 1.6 3.4 0" fill="none" stroke="#1A2030" stroke-width="1.1" stroke-linecap="round"/><path d="M4 4.4q2 1.6 3.8 0" fill="none" stroke="#1A2030" stroke-width="1.1" stroke-linecap="round"/></g></g>
+              <g class="o-lui"><path d="M75 60 65 41q-2-10 8-10h10a11 11 0 0 1 11 11v18z" fill="#7C8FC4"/><g transform="translate(69 17) rotate(-12) scale(-1 1)"><circle r="9.5" fill="#C98A62"/><circle cx="9.6" cy="1.5" r="1.9" fill="#C98A62"/><path d="M7.5-6A9.9 9.9 0 1 0-5 8.6C-3.5 4-4-1 0-3.5 3-4.5 6-4 7.5-6z" fill="#6E4A3A"/><path d="M3 -1q1.6 1.6 3.4 0" fill="none" stroke="#1A2030" stroke-width="1.1" stroke-linecap="round"/><path d="M4 4.4q2 1.6 3.8 0" fill="none" stroke="#1A2030" stroke-width="1.1" stroke-linecap="round"/></g><path d="M76 38Q58 34 40 40" fill="none" stroke="#7C8FC4" stroke-width="6.5" stroke-linecap="round"/><circle cx="38" cy="40" r="3.2" fill="#C98A62"/></g>
+              <path class="o-cuore" d="M56 4C50-1 51-6 54-6q2 0 2 2.2Q56-6 58-6c3 0 4 5-2 10z" fill="#E4675C"/>
+            </svg>
+            <span class="schienale"></span>
+          </li>
           <li class="poltrona"><span class="schienale"></span></li>
         </ul>
       </div>
     </div>
 
-    <section class="come" aria-labelledby="come-titolo">
-      <h2 id="come-titolo">Come funziona</h2>
-      <ol class="passi">
-        <li>
-          <h3>Apri la sala</h3>
-          <p>Scegli generi, anni e le piattaforme che avete davvero. Il mazzo di film si genera una volta sola, uguale per tutti.</p>
-        </li>
-        <li>
-          <h3>Votate</h3>
-          <p>Ogni film passa sullo schermo: sì o no, in privato. Agli altri arriva solo il conteggio, mai chi ha votato cosa.</p>
-        </li>
-        <li>
-          <h3>Si spengono le luci</h3>
-          <p>Quando un titolo raggiunge la soglia, tutti vengono avvisati subito e il film finisce in programma.</p>
-        </li>
-      </ol>
-    </section>
+    <details class="crediti">
+      <summary>Crediti</summary>
+      <p>Schede film da TMDB, disponibilità streaming da JustWatch. Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB.</p>
+    </details>
   </main>
 
   <!-- ============================================================
@@ -82,15 +108,20 @@
 
     <form class="modulo modulo-stretto" id="join-form">
       <h1>Come ti chiamiamo in sala?</h1>
-      <p class="lede">Basta il nome, nessuna registrazione. I tuoi voti restano privati: agli altri arriva solo il conteggio.</p>
+      <p class="lede">Basta il nome. I tuoi voti restano segreti.</p>
 
-      <!-- la tua poltrona prende il nome mentre lo scrivi -->
-      <ul class="fila fila-join" aria-hidden="true">
-        <li class="poltrona"><span class="schienale"></span><span class="nome">Giulia</span></li>
-        <li class="poltrona"><span class="schienale"></span><span class="nome">Marco</span></li>
-        <li class="poltrona"><span class="schienale"></span><span class="nome">Sara</span></li>
-        <li class="poltrona tu"><span class="schienale"></span><span class="nome" id="join-seat-name">Tu</span></li>
+      <ul class="fila fila-join con-omini" id="join-fila" aria-hidden="true">
+        <li class="poltrona"><span class="schienale"></span></li>
+        <li class="poltrona"><span class="schienale"></span></li>
+        <li class="poltrona"><span class="schienale"></span></li>
+        <li class="poltrona"><span class="schienale"></span></li>
       </ul>
+
+      <!-- solo per chi arriva dalla home: chi apre il link ha già la sala -->
+      <label class="campo" id="campo-link" for="join-link">
+        Link di invito
+        <input type="text" id="join-link" inputmode="url" placeholder="Incollalo qui" autocomplete="off" />
+      </label>
 
       <label class="campo" for="join-name">
         Il tuo nome
@@ -98,7 +129,7 @@
       </label>
 
       <div class="modulo-azioni">
-        <button type="submit" class="btn btn-primario" id="btn-join-submit" disabled>Entra in sala</button>
+        <button type="submit" class="btn btn-primario" id="btn-join-submit">Entra in sala</button>
       </div>
     </form>
   </main>
@@ -114,7 +145,7 @@
 
     <form class="modulo" id="create-room-form">
       <h1>Cosa può capitare stasera?</h1>
-      <p class="lede">Il mazzo si genera una volta sola con questi filtri: stesso ordine per tutti, anche per chi entra dopo.</p>
+      <p class="lede">Se non scegli niente, peschiamo da tutti i generi.</p>
 
       <fieldset class="gruppo">
         <legend>Cosa vi va di vedere</legend>
@@ -126,41 +157,41 @@
         <div class="chip-group" id="mood-chips" role="radiogroup" aria-label="Mood" hidden></div>
       </fieldset>
 
-      <fieldset class="gruppo">
-        <legend>Anni</legend>
-        <!-- facoltativi: chi non li tocca tiene il riepilogo così com'è -->
-        <details class="anni-scelta">
-          <summary><strong id="anni-riepilogo">Dal 2000 a oggi</strong><span class="anni-cambia">Cambia</span></summary>
+      <!-- facoltativi: chi non li tocca parte con quello che dice il riepilogo -->
+      <details class="altri-filtri">
+        <summary><strong id="filtri-riepilogo"></strong><span class="altri-cambia">Cambia</span></summary>
+        <fieldset class="gruppo">
+          <legend>Anni</legend>
           <div class="anni">
             <label>Da <select id="year-from"></select></label>
             <label>A <select id="year-to"></select></label>
           </div>
-        </details>
-      </fieldset>
+        </fieldset>
 
-      <fieldset class="gruppo">
-        <legend>Dove guardate di solito</legend>
-        <p class="gruppo-nota">Serve a scartare i match introvabili.</p>
-        <div class="chip-group" id="provider-chips" role="group" aria-label="Servizi di streaming"></div>
-      </fieldset>
+        <fieldset class="gruppo">
+          <legend>Dove guardate di solito</legend>
+          <p class="gruppo-nota">Serve a scartare i match introvabili.</p>
+          <div class="chip-group" id="provider-chips" role="group" aria-label="Servizi di streaming"></div>
+        </fieldset>
 
-      <fieldset class="gruppo">
-        <legend>Soglia per il match</legend>
-        <div class="soglie">
-          <label class="soglia-card">
-            <input type="radio" name="match-mode" value="maggioranza" checked />
-            <span class="soglia-card-titolo">Maggioranza assoluta</span>
-            <span class="soglia-card-testo">Basta il sì di più della metà della sala, anche se gli altri non hanno ancora votato.</span>
-          </label>
-          <label class="soglia-card">
-            <input type="radio" name="match-mode" value="unanimita" />
-            <span class="soglia-card-titolo">Unanimità</span>
-            <span class="soglia-card-testo">Match solo se dicono sì tutti quelli entrati in sala.</span>
-          </label>
-        </div>
-      </fieldset>
+        <fieldset class="gruppo">
+          <legend>Soglia per il match</legend>
+          <div class="soglie">
+            <label class="soglia-card">
+              <input type="radio" name="match-mode" value="maggioranza" checked />
+              <span class="soglia-card-titolo">Maggioranza assoluta</span>
+              <span class="soglia-card-testo">Basta il sì di più della metà della sala, anche se gli altri non hanno ancora votato.</span>
+            </label>
+            <label class="soglia-card">
+              <input type="radio" name="match-mode" value="unanimita" />
+              <span class="soglia-card-titolo">Unanimità</span>
+              <span class="soglia-card-testo">Match solo se dicono sì tutti quelli entrati in sala.</span>
+            </label>
+          </div>
+        </fieldset>
+      </details>
 
-      <div class="modulo-azioni">
+      <div class="modulo-azioni modulo-azioni-fisse">
         <button type="submit" class="btn btn-primario">Apri la stanza</button>
         <p class="modulo-nota" id="create-room-count"></p>
       </div>
@@ -175,17 +206,27 @@
       <button class="marchio" id="btn-back-landing">CineQuorum</button>
       <div class="barra-destra">
         <span class="barra-info barra-info-sala">Sala <strong data-codice-sala>—</strong></span>
-        <button class="apri-programma" id="apri-programma" aria-haspopup="dialog" aria-controls="programma">In programma <b id="n-match">0</b></button>
+        <button class="apri-programma" id="apri-programma" aria-haspopup="dialog" aria-controls="programma" hidden>In programma <b id="n-match">0</b></button>
       </div>
     </header>
 
     <div class="sala">
       <section class="schermo" id="schermo" aria-label="Il film sullo schermo">
         <div class="proiezione riquadro" id="proiezione" role="status" hidden>
+          <div class="foto" id="p-foto"></div>
           <div class="proiezione-testo">
             <p class="p-occhiello" id="p-occhiello">Stasera si guarda</p>
             <h2 class="p-titolo" id="p-titolo"></h2>
             <p class="p-voti" id="p-voti"></p>
+          </div>
+        </div>
+        <!-- chi ha appena aperto la stanza: prima si invita, poi si vota -->
+        <div class="fine riquadro" id="benvenuto" hidden>
+          <h2>La sala è aperta</h2>
+          <p>Manda il link al gruppo: si comincia quando entra qualcuno.</p>
+          <div class="fine-azioni">
+            <button class="btn btn-primario" data-invita>Invita il gruppo</button>
+            <button class="link" id="btn-inizia">Inizia a votare</button>
           </div>
         </div>
         <div class="fine riquadro" id="fine" hidden></div>
@@ -198,58 +239,45 @@
         </div>
       </section>
 
-      <ul class="fila" id="fila" aria-label="In sala"></ul>
+      <ul class="fila" id="fila" aria-label="In sala">
+        <li class="posto-libero"><button data-invita><span class="schienale" aria-hidden="true">+</span><span class="nome">Invita</span></button></li>
+      </ul>
 
       <div class="piede">
         <div class="zona-voto" id="zona-voto">
-          <p class="stato">
-            <span>Servono <strong id="stat-threshold">i sì di più di metà sala</strong></span>
-            <span class="rimasti"><span class="cortesia" id="cortesia" aria-hidden="true"></span><span><strong id="stat-remaining">–</strong> rimasti</span></span>
-          </p>
+          <p class="stato"><strong id="stat-remaining">–</strong> rimasti</p>
           <div class="azioni">
+            <button class="minore" id="btn-rewind" title="Annulla l'ultimo voto" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/></svg>
+              Riavvolgi
+            </button>
             <button class="voto-btn voto-no" id="btn-pass">No</button>
             <button class="voto-btn voto-si" id="btn-rent">Sì</button>
-          </div>
-          <div class="azioni azioni-minori">
-            <button class="minore veto" id="btn-veto">
+            <button class="minore veto" id="btn-veto" title="Esclude il film per tutta la sala">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 18 18 6"/></svg>
-              <span>Veto <small>escluso per tutti</small></span>
-            </button>
-            <button class="minore riavvolgi" id="btn-rewind" disabled>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/></svg>
-              <span>Riavvolgi <small id="rewind-nota">niente da annullare</small></span>
+              Veto
             </button>
           </div>
         </div>
         <div class="zona-match" id="zona-match" hidden>
           <p id="m-nota"></p>
-          <button class="btn btn-primario" id="btn-celebration-continue">Riaccendi le luci</button>
+          <button class="btn btn-primario" id="btn-guardiamo">Guardiamo questo</button>
+          <button class="link" id="btn-celebration-continue">Continua a votare</button>
         </div>
       </div>
 
       <div class="fondale" id="fondale"></div>
-      <aside class="programma" id="programma" aria-labelledby="t-programma">
-        <div class="programma-testa">
-          <h2 id="t-programma">In programma stasera</h2>
-          <button class="chiudi-programma" id="chiudi-programma">Chiudi</button>
+      <!-- il biglietto della serata: i film che hanno vinto -->
+      <aside class="programma" id="programma" role="dialog" aria-labelledby="t-programma">
+        <div class="biglietto">
+          <div class="biglietto-testa">
+            <h2 id="t-programma">In programma stasera</h2>
+            <button class="link" id="chiudi-programma">Chiudi</button>
+          </div>
+          <ul class="elenco" id="match-list"></ul>
+          <p class="matrice"><span>Sala <strong data-codice-sala>—</strong></span><span data-oggi></span></p>
         </div>
-        <ul class="elenco" id="match-list"></ul>
-
-        <h3 class="programma-sotto">La sala</h3>
-        <dl class="righe">
-          <div><dt>Tu</dt><dd id="stat-you">Host</dd></div>
-          <div><dt>In sala</dt><dd id="stat-people">–</dd></div>
-          <div><dt>Servizi</dt><dd id="stat-providers">nessuna preferenza</dd></div>
-        </dl>
-
-        <h3 class="programma-sotto">Invita ancora</h3>
-        <div class="invito">
-          <input type="text" readonly value="" aria-label="Link di invito alla stanza" />
-          <button id="btn-copy-invite">Copia</button>
-        </div>
-
-        <button class="btn btn-secondario btn-largo" id="btn-end-session">Chiudi la serata</button>
-        <p class="tmdb">Schede film da TMDB, disponibilità streaming da JustWatch. Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB.</p>
+        <button class="btn btn-primario btn-largo" id="btn-end-session">Chiudi la serata</button>
       </aside>
     </div>
   </main>
@@ -264,18 +292,23 @@
     </header>
 
     <section class="pagina">
-      <h1>Ecco cosa avete deciso.</h1>
-      <p class="lede">Ordinati per quanti sì hanno raccolto: il primo è il più votato del gruppo.</p>
+      <h1 id="summary-titolo">Stasera si guarda</h1>
 
-      <ul class="riepilogo" id="summary-list"></ul>
-      <p class="riepilogo-nota">I link diretti allo streaming arrivano con l'integrazione TMDB.</p>
-
-      <div class="pagina-azioni">
-        <button class="btn btn-secondario" id="btn-back-to-room">Torna in sala</button>
-        <button class="btn btn-secondario" id="btn-summary-to-history">Cronologia del gruppo</button>
+      <div class="biglietto biglietto-grande">
+        <ul class="elenco" id="summary-list"></ul>
+        <p class="matrice"><span>Sala <strong data-codice-sala>—</strong></span><span data-oggi></span></p>
       </div>
 
-      <p class="tmdb">Schede film da TMDB, disponibilità streaming da JustWatch. Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB.</p>
+      <div class="pagina-azioni">
+        <button class="btn btn-primario" id="btn-condividi">Condividi</button>
+        <button class="btn btn-secondario" id="btn-back-to-room">Torna in sala</button>
+        <button class="link" id="btn-summary-to-history">Le vostre serate</button>
+      </div>
+
+      <details class="crediti">
+        <summary>Crediti</summary>
+        <p>Schede film da TMDB, disponibilità streaming da JustWatch. Questo prodotto usa l'API TMDB ma non è approvato o certificato da TMDB.</p>
+      </details>
     </section>
   </main>
 
@@ -285,16 +318,13 @@
   <main id="view-history" class="screen">
     <header class="barra">
       <button class="marchio" id="btn-history-wordmark">CineQuorum</button>
-      <span class="barra-info">Cronologia del gruppo</span>
-    </header>
+          </header>
 
     <section class="pagina">
-      <h1>Cosa avete già guardato.</h1>
-      <p class="lede">Salvata in questo browser. I titoli già scelti insieme non tornano più nel mazzo.</p>
+      <h1>Le vostre serate</h1>
+      <p class="lede">Salvate solo su questo dispositivo. I film già scelti non tornano nel mazzo.</p>
 
-      <div class="numeri" id="history-stats"></div>
-
-      <h2 class="pagina-sotto">Serate</h2>
+      <div class="numeri" id="history-stats" hidden></div>
       <ul class="serate" id="history-list"></ul>
 
       <div class="pagina-azioni">
