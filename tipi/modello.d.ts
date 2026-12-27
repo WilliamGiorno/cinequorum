@@ -29,6 +29,16 @@ export interface FilmTmdb {
   voteAverage: number;
   /** Quante persone hanno votato su TMDB. */
   voteTotal: number;
+  /** Dove si vede in Italia (dati JustWatch, via TMDB) quando è nata la stanza. Manca se TMDB non ha risposto. */
+  dove?: Disponibilita;
+}
+
+/** Le piattaforme di un film in Italia. Tutte e due vuote: non risulta da nessuna parte. */
+export interface Disponibilita {
+  /** Compreso nell'abbonamento, o gratis. */
+  streaming: string[];
+  /** A noleggio o in vendita. */
+  pagamento: string[];
 }
 
 /** Stato di un film per il client: quello che ha deciso chi guarda. */
@@ -49,6 +59,8 @@ export interface FilmMazzo extends FilmTmdb {
  * Non dice mai chi ha scelto cosa né quanti sì ha un film.
  */
 export type StatoSpareggio =
+  /** È entrata una persona sola: i suoi voti restano, ma non si decide niente finché non arriva qualcun altro. */
+  | { fase: "solo" }
   /** Qualcuno deve finire il mazzo, o scegliere. `procedibile`: mancano solo persone uscite, si può andare avanti senza. */
   | { fase: "attesa"; mancano: number; procedibile: boolean }
   | { fase: "scelta"; mancano: number; procedibile: boolean; film: number[]; tua: number | null }
@@ -68,6 +80,16 @@ export interface Match {
   membri: number;
 }
 
+/** La serata è chiusa: qualcuno ha confermato il film, per tutti. `da` è il nome di chi l'ha fatto. */
+export interface Serata {
+  movieId: number;
+  da: string;
+  /** L'ha confermato chi riceve il messaggio: il nome non basta, in sala possono esserci due Marco. */
+  tua: boolean;
+  /** Chi riceve era già in sala quando è stata chiusa: solo lui può riaprirla. */
+  riapribile: boolean;
+}
+
 /** Messaggi dal client alla stanza (WebSocket). */
 export type MessaggioClient =
   | { tipo: "join"; uid: string; nome: string }
@@ -76,7 +98,11 @@ export type MessaggioClient =
   /** Ritira i propri voti, tranne i veti e i film già vinti: il mazzo si rivota. */
   | { tipo: "rimescola" }
   | { tipo: "scelta"; movieId: number }
-  | { tipo: "procedi" };
+  | { tipo: "procedi" }
+  /** «Guardiamo questo»: vale la prima, e chiude la serata per tutti. */
+  | { tipo: "conferma"; movieId: number }
+  /** «Torna in sala» a serata chiusa: si riapre per tutti, se c'eri quando è stata chiusa e il film è ancora quello. */
+  | { tipo: "riapri"; movieId: number };
 
 /** Messaggi dalla stanza al client (WebSocket). */
 export type MessaggioServer =
@@ -91,7 +117,17 @@ export type MessaggioServer =
       /** I voti di questo client soltanto: mai quelli degli altri. */
       tuoi: Record<string, Decisione>;
       spareggio: StatoSpareggio | null;
+      serata: Serata | null;
     }
-  | { tipo: "aggiornamento"; partecipanti: string[]; conteggi: Record<string, Conteggio>; spareggio: StatoSpareggio | null }
+  | {
+      tipo: "aggiornamento";
+      partecipanti: string[];
+      conteggi: Record<string, Conteggio>;
+      spareggio: StatoSpareggio | null;
+      serata: Serata | null;
+      /** Il nome di chi ha appena riaperto la scelta. */
+      riapertaDa?: string;
+    }
+  /** Un film ha fatto match, o a un film già vinto si è aggiunto un sì. */
   | { tipo: "match"; movieId: number; si: number; membri: number }
   | { tipo: "errore"; motivo: string };

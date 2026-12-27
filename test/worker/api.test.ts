@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { cercaMazzo } from "../../worker/tmdb";
 
 const TOKEN_TMDB = "token-tmdb-di-prova";
 const FILM_TMDB = [
@@ -14,6 +15,9 @@ function simulaTmdb(risultati: unknown[] = FILM_TMDB, stato = 200) {
     return new Response(JSON.stringify({ results: risultati }), { headers: { "content-type": "application/json" } });
   });
 }
+
+/** Le sole ricerche del mazzo: le altre chiamate chiedono dove si vede ogni film. */
+const ricerche = (spia: { mock: { calls: unknown[][] } }) => spia.mock.calls.map(([url]) => new URL(String(url))).filter((url) => url.pathname.endsWith("/discover/movie"));
 
 let ultimoIp = 0;
 
@@ -71,7 +75,7 @@ describe("creazione stanza", () => {
     const fetchSpy = simulaTmdb();
     await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, yearTo: 2000 }, "198.51.100.20"));
     await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, yearTo: 2100 }, "198.51.100.20"));
-    const fino = fetchSpy.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("primary_release_date.lte"));
+    const fino = ricerche(fetchSpy).map((url) => url.searchParams.get("primary_release_date.lte"));
     expect(fino).toEqual(["2000-12-31", new Date().toISOString().slice(0, 10)]);
   });
 
@@ -93,13 +97,35 @@ describe("creazione stanza", () => {
     expect(searchParams.get("watch_region")).toBe("IT");
   });
 
-  it("creaRoomSenzaPreferenzaNonFiltraPerPiattaforma", async () => {
+  it("creaRoomSenzaPreferenzaTieneSoloIFilmCheSiVedonoACasa", async () => {
     const fetchSpy = simulaTmdb();
     const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, providers: [] }, "198.51.100.18"));
     expect(risposta.status).toBe(201);
     const { searchParams } = new URL(String(fetchSpy.mock.calls[0][0]));
     expect(searchParams.has("with_watch_providers")).toBe(false);
-    expect(searchParams.has("watch_region")).toBe(false);
+    expect(searchParams.get("with_watch_monetization_types")).toBe("flatrate|free|ads|rent|buy");
+    expect(searchParams.get("watch_region")).toBe("IT");
+  });
+
+  it("ogniFilmDiceDoveSiVedeESeTmdbNonLoSaLaStanzaNasceLoStesso", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const su = (...nomi: string[]) => nomi.map((provider_name) => ({ provider_name }));
+    const risposte: Record<string, unknown> = {
+      101: { results: { IT: { flatrate: su("Netflix", "HBO Max Amazon Channel", "HBO Max", "MGM Plus Amazon Channel", "Now TV", "Netflix basic with Ads"), rent: su("Apple TV Store"), buy: su("Apple TV Store", "Rakuten TV") } } },
+      102: { results: { US: { flatrate: su("Hulu") } } },
+    };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const id = String(url).match(/movie\/(\d+)\/watch/)?.[1];
+      if (!id) return new Response(JSON.stringify({ results: FILM_TMDB }));
+      return risposte[id] ? new Response(JSON.stringify(risposte[id])) : new Response("errore", { status: 500 });
+    });
+    const mazzo = await cercaMazzo({ genres: [], providers: ["NOW"], yearFrom: 2000, yearTo: 2025 }, [], TOKEN_TMDB, "https://tmdb.test/3");
+    expect(mazzo.map((film) => film.dove)).toEqual([
+      { streaming: ["NOW", "Netflix", "HBO Max", "MGM Plus (canale Prime Video)"], pagamento: ["Apple TV", "Rakuten TV"] },
+      { streaming: [], pagamento: [] },
+      undefined,
+    ]);
+    expect(fetchSpy.mock.calls.map(([url]) => String(url)).join()).not.toContain(TOKEN_TMDB);
   });
 
   it("creaRoomEscludeITitoliGiaVisti", async () => {
@@ -128,7 +154,7 @@ describe("creazione stanza", () => {
   ])("riempieIlMazzoFinoA20 (%s)", async (_caso, pagine, exclude, deckSize, chiamate) => {
     const fetchSpy = simulaPagine(pagine);
     const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, exclude }));
-    expect(fetchSpy).toHaveBeenCalledTimes(chiamate);
+    expect(ricerche(fetchSpy)).toHaveLength(chiamate);
     if (deckSize === 0) expect(risposta.status).toBe(422);
     else expect(await risposta.json()).toMatchObject({ deckSize });
   });

@@ -18,21 +18,25 @@ async function apriGiocatore(browser, { sigla = false, ...opzioni } = {}) {
   return giocatore;
 }
 
+/** Il campo del nome: ce n'è uno nell'invito e uno in «Nuova stanza», se ne vede uno alla volta. */
+const nome = (pagina) => pagina.getByRole("textbox", { name: "Il tuo nome" });
+
 /** Home → crea stanza → sala. Ritorna il link di invito. */
 async function creaStanza({ pagina }, { ricarica = true } = {}) {
   // in locale ogni stanza arriva da un indirizzo diverso: il limite di 5 al minuto resta salvato tra un giro e l'altro
   await pagina.route("**/api/rooms", (rotta) => rotta.continue({ headers: { ...rotta.request().headers(), "cf-connecting-ip": `10.${byte()}.${byte()}.${byte()}` } }));
   if (ricarica) await pagina.goto("/");
   await pagina.getByRole("button", { name: "Apri una stanza" }).click();
+  await nome(pagina).fill("Marco");
   await pagina.getByRole("button", { name: "Apri la stanza" }).click();
   await expect(pagina.getByRole("heading", { name: "La sala è aperta" })).toBeVisible(); // prima si invita, poi si vota
   await expect(poltrone(pagina)).toHaveCount(1);
   return pagina.url();
 }
 
-async function entra({ pagina }, link, nome) {
+async function entra({ pagina }, link, chi) {
   await pagina.goto(link);
-  await pagina.getByLabel("Il tuo nome").fill(nome);
+  await nome(pagina).fill(chi);
   await pagina.getByRole("button", { name: "Entra in sala" }).click();
 }
 
@@ -42,4 +46,4 @@ const poltrone = (pagina) => pagina.locator("#fila .poltrona");
 const vota = (pagina, voto) => pagina.getByRole("button", { name: voto, exact: true }).click();
 const uid = (pagina) => pagina.evaluate(() => localStorage.getItem("cinequorum_uid_v1"));
 
-module.exports = { apriGiocatore, creaStanza, entra, titolo, poltrone, vota, uid };
+module.exports = { apriGiocatore, creaStanza, entra, titolo, poltrone, vota, uid, nome };

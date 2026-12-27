@@ -42,7 +42,7 @@
     <div class="home">
       <section class="home-testo">
         <h1>Nessuno vuole scegliere il film.</h1>
-        <p class="lede">Votate in segreto. Quando siete d'accordo, si spengono le luci.</p>
+        <p class="lede">Votate in segreto gli stessi 20 film. Quando siete d'accordo, si spengono le luci.</p>
         <div class="home-azioni">
           <button class="btn btn-primario" id="btn-open-room">Apri una stanza</button>
           <button class="link" id="btn-join-room">Ho un invito</button>
@@ -103,7 +103,6 @@
   <main id="view-join" class="screen">
     <header class="barra">
       <button class="marchio" id="btn-join-back">CineQuorum</button>
-      <span class="barra-info">Sala <strong data-codice-sala>—</strong></span>
     </header>
 
     <form class="modulo modulo-stretto" id="join-form">
@@ -123,9 +122,11 @@
         <input type="text" id="join-link" inputmode="url" placeholder="Incollalo qui" autocomplete="off" />
       </label>
 
+      <p class="modulo-nota is-warning" id="join-errore" role="alert"></p>
+
       <label class="campo" for="join-name">
         Il tuo nome
-        <input type="text" id="join-name" name="join-name" placeholder="Es. Giulia" autocomplete="off" maxlength="24" required />
+        <input type="text" id="join-name" name="join-name" placeholder="Es. Giulia" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="24" required />
       </label>
 
       <div class="modulo-azioni">
@@ -144,11 +145,11 @@
     </header>
 
     <form class="modulo" id="create-room-form">
-      <h1>Cosa può capitare stasera?</h1>
+      <h1>Cosa vi va di vedere?</h1>
       <p class="lede">Se non scegli niente, peschiamo da tutti i generi.</p>
 
       <fieldset class="gruppo">
-        <legend>Cosa vi va di vedere</legend>
+        <legend class="sr">Genere o mood</legend>
         <div class="scelta-modo" role="tablist" aria-label="Modalità filtro">
           <button type="button" class="scelta-modo-btn is-active" data-mode="genre" id="btn-mode-genre" role="tab" aria-selected="true">Per genere</button>
           <button type="button" class="scelta-modo-btn" data-mode="mood" id="btn-mode-mood" role="tab" aria-selected="false">Per mood</button>
@@ -157,21 +158,25 @@
         <div class="chip-group" id="mood-chips" role="radiogroup" aria-label="Mood" hidden></div>
       </fieldset>
 
+      <fieldset class="gruppo">
+        <legend>Dove guardate di solito</legend>
+        <div class="chip-group" id="provider-chips" role="group" aria-label="Servizi di streaming"></div>
+      </fieldset>
+
+      <label class="campo" for="host-name">
+        Il tuo nome
+        <input type="text" id="host-name" name="host-name" placeholder="Es. Marco" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="24" required />
+      </label>
+
       <!-- facoltativi: chi non li tocca parte con quello che dice il riepilogo -->
       <details class="altri-filtri">
-        <summary><strong id="filtri-riepilogo"></strong><span class="altri-cambia">Cambia</span></summary>
+        <summary><strong id="filtri-riepilogo"></strong><span class="altri-cambia"><span class="se-chiuso">Cambia</span><span class="se-aperto">Chiudi</span></span></summary>
         <fieldset class="gruppo">
           <legend>Anni</legend>
           <div class="anni">
             <label>Da <select id="year-from"></select></label>
             <label>A <select id="year-to"></select></label>
           </div>
-        </fieldset>
-
-        <fieldset class="gruppo">
-          <legend>Dove guardate di solito</legend>
-          <p class="gruppo-nota">Serve a scartare i match introvabili.</p>
-          <div class="chip-group" id="provider-chips" role="group" aria-label="Servizi di streaming"></div>
         </fieldset>
 
         <fieldset class="gruppo">
@@ -192,8 +197,8 @@
       </details>
 
       <div class="modulo-azioni modulo-azioni-fisse">
+        <p class="modulo-nota" id="create-room-count" role="status"></p>
         <button type="submit" class="btn btn-primario">Apri la stanza</button>
-        <p class="modulo-nota" id="create-room-count"></p>
       </div>
     </form>
   </main>
@@ -203,9 +208,9 @@
        ============================================================ -->
   <main id="view-room" class="screen screen-sala">
     <header class="barra">
-      <button class="marchio" id="btn-back-landing">CineQuorum</button>
+      <button class="marchio" id="btn-back-landing"><span class="marchio-nome">CineQuorum</span></button>
       <div class="barra-destra">
-        <span class="barra-info barra-info-sala">Sala <strong data-codice-sala>—</strong></span>
+        <p class="stato" id="stato"><strong id="stat-remaining">–</strong> rimasti</p>
         <button class="apri-programma" id="apri-programma" aria-haspopup="dialog" aria-controls="programma" hidden>In programma <b id="n-match">0</b></button>
       </div>
     </header>
@@ -218,34 +223,31 @@
             <p class="p-occhiello" id="p-occhiello">Stasera si guarda</p>
             <h2 class="p-titolo" id="p-titolo"></h2>
             <p class="p-voti" id="p-voti"></p>
+            <p class="p-dove" id="p-dove"></p>
           </div>
         </div>
         <!-- chi ha appena aperto la stanza: prima si invita, poi si vota -->
         <div class="fine riquadro" id="benvenuto" hidden>
           <h2>La sala è aperta</h2>
-          <p>Manda il link al gruppo: si comincia quando entra qualcuno.</p>
-          <div class="fine-azioni">
-            <button class="btn btn-primario" data-invita>Invita il gruppo</button>
-            <button class="link" id="btn-inizia">Inizia a votare</button>
-          </div>
+          <p>Manda il link al gruppo.</p>
+          <p class="fine-nota">Puoi già votare: i tuoi voti restano salvati.</p>
         </div>
         <div class="fine riquadro" id="fine" hidden></div>
         <!-- nessun match a mazzo finito: tre schermi piccoli, se ne sceglie uno -->
         <div class="spareggio" id="spareggio" hidden>
           <h2 id="t-spareggio">Lo spareggio</h2>
-          <p>Nessun match, ma questi sono piaciuti di più. Scegline uno.</p>
+          <p>Nessun match, ma questi a qualcuno piacciono. Scegline uno.</p>
           <div class="finalisti" id="finalisti" role="group" aria-labelledby="t-spareggio"></div>
           <div class="spareggio-attesa" id="spareggio-attesa" role="status"></div>
         </div>
       </section>
 
-      <ul class="fila" id="fila" aria-label="In sala">
+      <ul class="fila con-omini" id="fila" aria-label="In sala">
         <li class="posto-libero"><button data-invita><span class="schienale" aria-hidden="true">+</span><span class="nome">Invita</span></button></li>
       </ul>
 
       <div class="piede">
         <div class="zona-voto" id="zona-voto">
-          <p class="stato"><strong id="stat-remaining">–</strong> rimasti</p>
           <div class="azioni">
             <button class="minore" id="btn-rewind" title="Annulla l'ultimo voto" disabled>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/></svg>
@@ -260,10 +262,15 @@
           </div>
         </div>
         <div class="zona-match" id="zona-match" hidden>
-          <p id="m-nota"></p>
-          <button class="btn btn-primario" id="btn-guardiamo">Guardiamo questo</button>
           <button class="link" id="btn-celebration-continue">Continua a votare</button>
+          <button class="btn btn-primario" id="btn-guardiamo">Guardiamo questo</button>
         </div>
+        <!-- quando lo schermo mostra un messaggio, i suoi comandi stanno qui: sempre sotto la fila -->
+        <div class="zona-fine" id="zona-invito" hidden>
+          <button class="btn btn-primario" data-invita>Invita il gruppo</button>
+          <button class="link" id="btn-inizia">Inizia a votare</button>
+        </div>
+        <div class="zona-fine" id="zona-fine" hidden></div>
       </div>
 
       <div class="fondale" id="fondale"></div>
@@ -275,9 +282,10 @@
             <button class="link" id="chiudi-programma">Chiudi</button>
           </div>
           <ul class="elenco" id="match-list"></ul>
+          <p class="fonte">Dove si vedono in Italia: dati JustWatch.</p>
           <p class="matrice"><span>Sala <strong data-codice-sala>—</strong></span><span data-oggi></span></p>
         </div>
-        <button class="btn btn-primario btn-largo" id="btn-end-session">Chiudi la serata</button>
+        <button class="btn btn-secondario btn-largo" id="btn-end-session">Vedi il riepilogo</button>
       </aside>
     </div>
   </main>
@@ -288,22 +296,26 @@
   <main id="view-summary" class="screen">
     <header class="barra">
       <button class="marchio" id="btn-summary-wordmark">CineQuorum</button>
-      <span class="barra-info">Sala <strong data-codice-sala>—</strong> · serata chiusa</span>
     </header>
 
     <section class="pagina">
-      <h1 id="summary-titolo">Stasera si guarda</h1>
+      <h1 id="summary-titolo" tabindex="-1">Stasera si guarda</h1>
+      <p class="lede" id="summary-chi"></p>
 
       <div class="biglietto biglietto-grande">
         <ul class="elenco" id="summary-list"></ul>
+        <p class="fonte">Dove si vedono in Italia: dati JustWatch.</p>
         <p class="matrice"><span>Sala <strong data-codice-sala>—</strong></span><span data-oggi></span></p>
       </div>
+
+      <p class="lede" id="summary-altri"></p>
 
       <div class="pagina-azioni">
         <button class="btn btn-primario" id="btn-condividi">Condividi</button>
         <button class="btn btn-secondario" id="btn-back-to-room">Torna in sala</button>
         <button class="link" id="btn-summary-to-history">Le vostre serate</button>
       </div>
+      <p class="modulo-nota" id="summary-nota">Tornando in sala la scelta si riapre per tutti.</p>
 
       <details class="crediti">
         <summary>Crediti</summary>
@@ -318,7 +330,7 @@
   <main id="view-history" class="screen">
     <header class="barra">
       <button class="marchio" id="btn-history-wordmark">CineQuorum</button>
-          </header>
+    </header>
 
     <section class="pagina">
       <h1>Le vostre serate</h1>

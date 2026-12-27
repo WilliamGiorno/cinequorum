@@ -5,6 +5,7 @@
   "use strict";
 
   /** @typedef {import("../../tipi/modello").FilmMazzo} FilmMazzo */
+  /** @typedef {import("../../tipi/modello").Disponibilita} Disponibilita */
 
   /**
    * I film ancora da votare: un film già in programma non si ripropone, nemmeno a chi non l'ha votato.
@@ -75,7 +76,26 @@
     return voteTotal >= VOTI_MINIMI && voteAverage > 0 ? voteAverage.toFixed(1).replace(".", ",") : null;
   }
 
-  const api = { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro, riepilogoAnni, votoAffidabile };
+  /**
+   * Dove si vede un film, in una frase: «Su Netflix o Prime Video», «A pagamento su Apple TV e altri». Quello che non sappiamo lo diciamo.
+   * @param {{ dove?: Disponibilita }} film
+   */
+  function testoDove({ dove }) {
+    if (!dove) return "Non sappiamo dove si vede";
+    const inTesta = (/** @type {string[]} */ nomi) => (nomi.length > 2 ? `${nomi.slice(0, 2).join(", ")} e altri` : nomi.join(" o "));
+    if (dove.streaming.length > 0) return `Su ${inTesta(dove.streaming)}`;
+    return dove.pagamento.length > 0 ? `A pagamento su ${dove.pagamento[0]}${dove.pagamento.length > 1 ? " e altri" : ""}` : "Non risulta su nessuna piattaforma";
+  }
+
+  /**
+   * Lo stesso in due parole, per la card.
+   * @param {{ dove?: Disponibilita }} film
+   */
+  function doveBreve({ dove }) {
+    return dove?.streaming[0] ?? (dove?.pagamento.length ? "A pagamento" : "Non si sa dove");
+  }
+
+  const api = { daVotare, rimescolabili, rigaDati, generePiuScelto, anniFiltro, riepilogoAnni, votoAffidabile, testoDove, doveBreve };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else /** @type {any} */ (globalThis).CQMazzo = api;
 })();

@@ -12,13 +12,13 @@
   /**
    * Quanti sì servono perché scatti il match in una stanza di `membri` persone.
    * Maggioranza assoluta: più della metà (2 su 2, 2 su 3, 3 su 4). Unanimità: tutti.
-   * Senza membri non c'è soglia raggiungibile.
+   * Da soli non c'è soglia raggiungibile: si decide almeno in due.
    * @param {Modo} modo
    * @param {number} membri
    * @returns {number}
    */
   function sogliaSi(modo, membri) {
-    if (!Number.isInteger(membri) || membri < 1) return Infinity;
+    if (!Number.isInteger(membri) || membri < 2) return Infinity;
     return modo === "unanimita" ? membri : Math.floor(membri / 2) + 1;
   }
 

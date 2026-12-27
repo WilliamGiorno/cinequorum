@@ -9,6 +9,7 @@
 /** @typedef {import("../tipi/modello").Modo} Modo */
 /** @typedef {import("../tipi/modello").StatoFilm} StatoFilm */
 /** @typedef {import("../tipi/modello").StatoSpareggio} StatoSpareggio */
+/** @typedef {import("../tipi/modello").Serata} Serata */
 /** @typedef {import("../tipi/modello").Decisione} Decisione */
 /** @typedef {import("../tipi/modello").MessaggioClient} MessaggioClient */
 /** @typedef {import("../tipi/modello").MessaggioServer} MessaggioServer */
@@ -24,6 +25,8 @@ const MOODS = [
 ];
 const RE_ID_STANZA = /^[0-9a-f]{64}$/;
 const UID_STORAGE = "cinequorum_uid_v1";
+const NOME_STORAGE = "cinequorum_nome_v1";
+const STANZA_STORAGE = "cinequorum_stanza_v1"; // l'ultima stanza in cui siamo entrati da questo browser
 const POSTER_BASE = "https://image.tmdb.org/t/p/w500";
 const ENTITA = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 /** @param {unknown} valore */
@@ -63,6 +66,10 @@ function formaDi(m) {
   const disegno = FORME[FORME_GENERE[m.tag]] || FORME.alien;
   return `<svg class="forma" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" fill="currentColor" color="#F3EEE4" aria-hidden="true">${disegno}</svg>`;
 }
+// una locandina che non arriva lascia il fondo colorato, non l'icona dell'immagine rotta
+document.addEventListener("error", ({ target }) => {
+  if (target instanceof HTMLImageElement && target.classList.contains("poster")) target.remove();
+}, true);
 /** @param {{ tag: string }} m */
 function stileFoto(m) { const [a, b] = fotoDi(m); return `--a:${a};--b:${b}`; }
 
@@ -80,7 +87,7 @@ function daFilmTmdb(film, status) {
   return { ...film, key: String(film.id), genre: GENRE_LABELS[film.tag] ?? "", status };
 }
 
-/** @type {{ roomId: string | null, uid: string, ws: WebSocket | null, deck: FilmMazzo[], matches: FilmMazzo[], conteggi: Record<string, Conteggio>, partecipanti: string[], people: number, participantName: string, filters: FiltriStanza, spareggio: StatoSpareggio | null }} */
+/** @type {{ roomId: string | null, uid: string, ws: WebSocket | null, deck: FilmMazzo[], matches: FilmMazzo[], conteggi: Record<string, Conteggio>, partecipanti: string[], people: number, participantName: string, filters: FiltriStanza, spareggio: StatoSpareggio | null, serata: Serata | null }} */
 const state = {
   roomId: null,
   uid: identitaClient(),
@@ -90,8 +97,9 @@ const state = {
   conteggi: {},
   partecipanti: [],
   people: 0,
-  participantName: "Host",
+  participantName: "",
   spareggio: null,
+  serata: null,          // il film confermato per tutti, e da chi
   filters: { genres: [], providers: [], yearFrom: 2000, yearTo: new Date().getFullYear(), mode: "maggioranza", mood: null },
 };
 
@@ -122,25 +130,56 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Navigazione tra schermate
 // ---------------------------------------------------------------
 
+/** L'indirizzo di una schermata: solo quelle di una stanza portano il suo link. @param {string} id */
+const indirizzo = (id) => (state.roomId && ["view-join", "view-room", "view-summary"].includes(id) ? `?stanza=${state.roomId}` : location.pathname);
+
+/** Un passo della cronologia ricorda anche la stanza: con Indietro si può tornare a quella di prima. @param {string} schermata */
+const passo = (schermata) => ({ schermata, stanza: state.roomId });
+
 /** @param {string} id */
-function showScreen(id) {
-  const eraInSala = $("#view-room").classList.contains("is-active");
-  if (eraInSala && id !== "view-room") lasciaSala();
+const schermataAttiva = (id) => $(`#${id}`).classList.contains("is-active");
+/** Chi legge il riepilogo è ancora al suo posto: resta collegato, e sa se qualcuno conferma o riapre. */
+const inStanza = () => schermataAttiva("view-room") || schermataAttiva("view-summary");
+
+/**
+ * @param {string} id
+ * @param {boolean} [indietro] ci si arriva col tasto Indietro o Avanti: la cronologia è già a posto
+ */
+function showScreen(id, indietro = false) {
+  const eraInStanza = inStanza();
+  if (schermataAttiva("view-room") && id !== "view-room") lasciaSala();
   $$(".screen").forEach((el) => el.classList.toggle("is-active", el.id === id));
   document.body.classList.toggle("in-sala", id === "view-room");
+  if (eraInStanza && !inStanza()) esciDallaStanza();
+  if (!indietro) history.pushState(passo(id), "", indirizzo(id));
   window.scrollTo({ top: 0 });
   if (id === "view-landing") mostraHome();
   if (id === "view-join") $("#campo-link").hidden = !(/** @type {HTMLInputElement} */ ($("#join-link")).required = !state.roomId);
   if (id === "view-room") entraInSala();
-  if (id === "view-summary") renderSummary();
+  if (id === "view-summary") { renderSummary(); connettiStanza(); }
   if (id === "view-history") renderHistory();
 }
 
+// Il tasto Indietro del telefono torna alla schermata di prima, non fuori dall'app.
+window.addEventListener("popstate", (e) => {
+  if (document.body.classList.contains("programma-aperto")) { // prima chiude il biglietto
+    chiudiProgramma();
+    return history.pushState(passo("view-room"), "", indirizzo("view-room"));
+  }
+  const id = e.state?.schermata ?? "view-landing";
+  const stanza = e.state?.stanza ?? null;
+  const diStanza = ["view-room", "view-summary"].includes(id);
+  if (diStanza && stanza && stanza !== state.roomId) {
+    if (inStanza()) { lasciaSala(); esciDallaStanza(); }
+    cambiaStanza(stanza);
+  }
+  showScreen(diStanza && !stanza ? "view-landing" : id, true);
+});
+
 /** Si cambia stanza: niente di quella di prima deve restare. @param {string | null} id */
 function cambiaStanza(id) {
-  Object.assign(state, { roomId: id, people: 0, partecipanti: [], matches: [], deck: [], conteggi: {}, spareggio: null });
-  Object.assign(sala, { scelto: null, daInvitare: false, ultimo: null });
-  history.replaceState(null, "", id ? `?stanza=${id}` : location.pathname);
+  Object.assign(state, { roomId: id, people: 0, partecipanti: [], matches: [], deck: [], conteggi: {}, spareggio: null, serata: null });
+  Object.assign(sala, { daInvitare: false, iniziata: false, ultimo: null, confermaInSospeso: false, ordine: "" });
 }
 
 /** Le serate passate compaiono in home solo se ce n'è almeno una. */
@@ -161,13 +200,28 @@ $("#btn-open-history").addEventListener("click", () => showScreen("view-history"
 $("#btn-history-wordmark").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-history-back").addEventListener("click", () => showScreen("view-landing"));
 $("#btn-summary-to-history").addEventListener("click", () => showScreen("view-history"));
-$("#btn-back-to-room").addEventListener("click", () => showScreen("view-room"));
+$("#btn-back-to-room").addEventListener("click", () => {
+  if (state.serata) { // ci ripensa: la scelta si riapre per tutti
+    if (!sala.collegata) return avvisa(RETE_PERSA);
+    invia({ tipo: "riapri", movieId: state.serata.movieId });
+    state.serata = null;
+  }
+  showScreen("view-room");
+});
 
 // ---------------------------------------------------------------
 // Join: chi arriva da un invito lascia solo il nome, nessun account
 // ---------------------------------------------------------------
 
 const joinNameInput = $campo("#join-name");
+const hostNameInput = $campo("#host-name");
+try { joinNameInput.value = hostNameInput.value = localStorage.getItem(NOME_STORAGE) ?? ""; } catch { /* navigazione privata: si riscrive */ }
+
+/** Il nome vale per questa sala e resta scritto per la prossima. @param {string} nome */
+function presentati(nome) {
+  state.participantName = joinNameInput.value = hostNameInput.value = nome;
+  try { localStorage.setItem(NOME_STORAGE, nome); } catch { /* navigazione privata: si riscrive */ }
+}
 $("#join-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const name = joinNameInput.value.trim();
@@ -175,10 +229,11 @@ $("#join-form").addEventListener("submit", (e) => {
   if (!state.roomId) {
     const link = $campo("#join-link");
     const id = link.value.match(/[0-9a-f]{64}/)?.[0];
-    if (!id) { avvisaBreve("Questo link non è completo: fattelo rimandare."); return link.focus(); }
+    $("#join-errore").textContent = id ? "" : "Questo link non è completo: fattelo rimandare.";
+    if (!id) return link.focus();
     cambiaStanza(id);
   }
-  state.participantName = name;
+  presentati(name);
   showScreen("view-room");
 });
 
@@ -250,11 +305,10 @@ function initCreateRoomForm() {
   years.forEach((y) => fromSelect.appendChild(new Option(String(y), String(y))));
   years.forEach((y) => toSelect.appendChild(new Option(String(y), String(y), false, y === annoCorrente)));
   fromSelect.value = "2000";
-  // la riga chiusa dice già tutto: anni, piattaforme e soglia
+  // la riga chiusa dice già tutto: anni e soglia
   const aggiornaRiepilogo = () => {
-    const piattaforme = $$('input[name="provider"]:checked').map((el) => /** @type {HTMLInputElement} */ (el).value);
     const soglia = $campo('input[name="match-mode"]:checked').value === "unanimita" ? "all'unanimità" : "a\u00a0maggioranza";
-    $("#filtri-riepilogo").textContent = [CQMazzo.riepilogoAnni(Number(fromSelect.value), Number(toSelect.value), annoCorrente), piattaforme.join(", ") || "ovunque", soglia].join(" · ");
+    $("#filtri-riepilogo").textContent = [CQMazzo.riepilogoAnni(Number(fromSelect.value), Number(toSelect.value), annoCorrente), soglia].join(" · ");
   };
   $(".altri-filtri").addEventListener("change", aggiornaRiepilogo);
   // "da" non può superare "a": gli anni impossibili non si possono scegliere
@@ -270,6 +324,8 @@ function initCreateRoomForm() {
 
   $("#create-room-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const nome = hostNameInput.value.trim();
+    if (!nome) return hostNameInput.focus();
     const submitBtn = $pulsante('#create-room-form button[type="submit"]');
     const nota = $("#create-room-count");
     const corpo = {
@@ -284,13 +340,14 @@ function initCreateRoomForm() {
 
     submitBtn.disabled = true;
     nota.classList.remove("is-warning");
-    nota.textContent = "Preparo il mazzo con TMDB…";
+    nota.textContent = "Preparo il mazzo…";
     try {
-      const risposta = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+      const risposta = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) })
+        .catch(() => { throw new Error("Non riesco ad aprire la stanza: controlla la rete e riprova."); });
       const esito = await risposta.json().catch(() => ({}));
       if (!risposta.ok) throw new Error(esito.errore ?? "Non riesco a creare la stanza: riprova.");
       cambiaStanza(esito.roomId);
-      state.participantName = "Host";
+      presentati(nome);
       sala.daInvitare = true;
       nota.textContent = "";
       showScreen("view-room");
@@ -327,6 +384,7 @@ function creaSwipe(card, opzioni) {
 
   let attivo = true;
   let premuto = false;
+  let dito = -1;            // il pointerId che trascina: un secondo dito non deve spostare la card
   let inizio = { x: 0, y: 0 };
   /** @type {{ t: number, x: number, y: number }[]} */
   let campioni = [];
@@ -341,10 +399,11 @@ function creaSwipe(card, opzioni) {
 
   /** @param {PointerEvent} e */
   function giu(e) {
-    if (!attivo || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (!attivo || premuto || (e.pointerType === "mouse" && e.button !== 0)) return;
     // il pulsante e il testo aperto, che scorre, non trascinano la card
     if (/** @type {Element} */ (e.target).closest(".apri-trama, .trama")) return;
     premuto = true;
+    dito = e.pointerId;
     gsap.killTweensOf(card);
     const x0 = dove("x");
     const y0 = dove("y");
@@ -356,7 +415,7 @@ function creaSwipe(card, opzioni) {
 
   /** @param {PointerEvent} e */
   function muovi(e) {
-    if (!premuto) return;
+    if (!premuto || e.pointerId !== dito) return;
     const x = e.clientX - inizio.x;
     const y = (e.clientY - inizio.y) * o.pesoY;
     gsap.set(card, { x, y, rotation: (x / larghezza()) * o.rotazione * 0.9 });
@@ -368,7 +427,7 @@ function creaSwipe(card, opzioni) {
 
   /** @param {PointerEvent} e */
   function su(e) {
-    if (!premuto) return;
+    if (!premuto || e.pointerId !== dito) return;
     premuto = false;
     card.classList.remove("in-presa");
     if (card.hasPointerCapture && card.hasPointerCapture(e.pointerId)) card.releasePointerCapture(e.pointerId);
@@ -443,26 +502,35 @@ function creaSwipe(card, opzioni) {
 // ---------------------------------------------------------------
 
 const schermo = $("#schermo");
-/** @type {{ swipe: ReturnType<typeof creaSwipe> | null, corrente: FilmMazzo | null, ultimo: { film: FilmMazzo, match: boolean, dir: number } | null, matchAperto: boolean, fineInSospeso: boolean, sequenza: gsap.core.Timeline | null, timerFine: number | undefined, timerMatch: number | undefined, collegata: boolean, assente: boolean, daInvitare: boolean, scelto: number | null, rimescolata: string | null, tentativi: number, timerRete: number | undefined }} */
+/** @type {{ swipe: ReturnType<typeof creaSwipe> | null, corrente: FilmMazzo | null, ultimo: { film: FilmMazzo, match: boolean, dir: number } | null, matchAperto: boolean, sequenza: gsap.core.Timeline | null, timerFine: number | undefined, collegata: boolean, assente: boolean, daInvitare: boolean, iniziata: boolean, rimescolata: string | null, tentativi: number, timerRete: number | undefined, timerRisposta: number | undefined, timerElenco: number | undefined, timerComandi: number | undefined, confermaInSospeso: boolean, ordine: string }} */
 const sala = {
   swipe: null,
   corrente: null,        // il film sullo schermo
   ultimo: null,          // l'ultimo voto, per poterlo riavvolgere
   matchAperto: false,
-  fineInSospeso: false,  // il mazzo è finito proprio su un match: la fine aspetta che riaccendi le luci
   sequenza: null,        // la sequenza luci in corso (spegnimento o riaccensione)
   timerFine: undefined,
-  timerMatch: undefined,
   collegata: false,      // la stanza ci ha mandato il suo stato: si può votare
-  scelto: null,          // il film di "Guardiamo questo"
-  daInvitare: false,     // stanza appena aperta: prima del mazzo si manda il link
+  daInvitare: false,     // in sala non è ancora entrato nessun altro: prima del mazzo si manda il link
+  iniziata: false,       // l'invito è già stato chiuso: non si ripropone
   assente: false,        // il link porta a una stanza che non esiste
   rimescolata: null,     // la stanza in cui abbiamo rimescolato il mazzo
   tentativi: 0,          // riconnessioni fallite di fila
   timerRete: undefined,
+  timerRisposta: undefined,  // aspettiamo che la stanza risponda all'ultimo messaggio
+  confermaInSospeso: false,  // «Guardiamo questo» toccato, e la stanza non ha ancora risposto
+  ordine: "",                // i film sul biglietto, nell'ordine in cui si vedono
+  timerComandi: undefined,   // i pulsanti di fine mazzo sono appena comparsi: aspettano anche loro
+  timerElenco: undefined,    // il biglietto è appena cambiato: i suoi pulsanti aspettano
 };
 
-const pendenti = () => CQMazzo.daVotare(state.deck, state.matches);
+// Finché un dito è giù le luci non si spengono: si cambierebbe quello che sta toccando.
+let ditoGiu = false;
+window.addEventListener("pointerdown", () => { ditoGiu = true; }, true);
+for (const tipo of ["pointerup", "pointercancel"]) window.addEventListener(tipo, () => { ditoGiu = false; }, true);
+
+// il film sullo schermo si vota comunque, anche se intanto è andato in programma: non cambia mai sotto il dito
+const pendenti = () => CQMazzo.daVotare(state.deck, state.matches.filter((m) => m !== sala.corrente));
 const cardSotto = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sotto"]'));
 const cardSopra = () => /** @type {HTMLElement | null} */ (schermo.querySelector('.card[data-pos="sopra"]'));
 
@@ -491,10 +559,10 @@ function creaCard(film, pos) {
     <span class="etichetta etichetta-no" aria-hidden="true">No, passo</span>
     <div class="card-testo">
       <h2 class="titolo">${escapa(film.title)}</h2>
-      <p class="card-meta">${rigaDati(film.genre, film.releaseYear)}</p>
+      <p class="card-meta">${[film.genre, CQMazzo.doveBreve(film), film.releaseYear].filter(Boolean).map((dato) => `<span>${escapa(dato)}</span>`).join(" ")}</p>
     </div>
     ${film.overview ? `
-    <div class="trama" tabindex="0"><p class="trama-titolo">${escapa(film.title)}</p><p>${escapa(film.overview)}</p></div>
+    <div class="trama" tabindex="0" role="region" aria-label="Trama"><p class="trama-titolo">${escapa(film.title)}</p><p>${escapa(film.overview)}</p></div>
     <button type="button" class="apri-trama" aria-expanded="false">Trama</button>` : ""}
     <div class="velo" aria-hidden="true"></div>`;
   return el;
@@ -552,7 +620,7 @@ function monta() {
   schermo.classList.remove("scopre");
   sala.swipe = null;
   sala.corrente = null;
-  $("#fine").hidden = true;
+  $("#fine").hidden = $("#zona-fine").hidden = true;
   $("#spareggio").hidden = true;
   if (spareggioAperto()) { mostraSpareggio(); return null; }
   const film = pendenti()[0];
@@ -566,14 +634,18 @@ function monta() {
   return el;
 }
 
-// Un film vinto grazie ai voti degli altri lascia lo schermo: non c'è più niente da votare.
+// Un film vinto grazie ai voti degli altri esce dal mazzo, ma solo se è ancora coperto.
 function togliVinti() {
   if (sala.matchAperto) return; // ci ripensa chiudiMatch
   if (spareggioAperto()) return;
   if (!$("#fine").hidden) return mostraFine(); // chi ha già finito scopre il match appena arriva
-  const vinto = [cardSopra(), cardSotto()].some((card) => card && state.matches.some((m) => m.id === Number(card.dataset.id)));
-  if (vinto) entra(monta());
-  else updateStats();
+  const sotto = cardSotto();
+  if (sotto && state.matches.some((m) => m.id === Number(sotto.dataset.id))) {
+    gsap.killTweensOf(sotto);
+    sotto.remove();
+    aggiungiSotto();
+  }
+  updateStats();
 }
 
 // Un'entrata sola: la card sale al suo posto. Niente opacità da zero, il contenuto c'è subito.
@@ -594,17 +666,18 @@ function entraInSala() {
   renderMatches();
   sala.assente = false;
   document.body.classList.remove("sala-assente");
-  $("#fine").hidden = true;
-  $("#benvenuto").hidden = !sala.daInvitare;
+  $("#fine").hidden = $("#zona-fine").hidden = true;
+  $("#benvenuto").hidden = $("#zona-invito").hidden = !sala.daInvitare;
   sala.tentativi = 0;
   scollega(); // finché non arriva lo stato non si vota
-  connettiStanza();
+  if (state.ws?.readyState === WebSocket.OPEN) presentatiInSala(); // dal riepilogo si è già collegati: basta richiedere lo stato
+  else connettiStanza();
 }
 
 // Senza collegamento un voto andrebbe perso: schermo e comandi si fermano.
 function scollega() {
   sala.collegata = false;
-  schermo.inert = true;
+  schermo.inert = $("#zona-fine").inert = true;
   updateStats();
 }
 
@@ -615,27 +688,34 @@ const RETE_PERSA = "Connessione persa: mi ricollego…";
 /** @type {number | undefined} */
 let timerAvviso;
 /** Un avviso che se ne va da solo. @param {string} testo */
-function avvisaBreve(testo) {
+function avvisaBreve(testo, durata = 2600) {
   avvisa(testo);
   clearTimeout(timerAvviso);
   timerAvviso = setTimeout(() => {
     if ($("#avviso").textContent !== testo) return;
-    const senzaRete = document.body.classList.contains("in-sala") && !sala.collegata && !sala.assente;
+    const senzaRete = inStanza() && !sala.collegata && !sala.assente;
     avvisa(senzaRete ? RETE_PERSA : "");
-  }, 2600);
+  }, durata);
 }
 
 function chiudiBenvenuto() {
   sala.daInvitare = false;
-  $("#benvenuto").hidden = true;
+  sala.iniziata = true;
+  $("#benvenuto").hidden = $("#zona-invito").hidden = true;
 }
 
 function lasciaSala() {
   chiudiMatch(true);
   chiudiProgramma();
-  [sala.timerFine, sala.timerMatch, sala.timerRete].forEach(clearTimeout);
+  clearTimeout(sala.timerFine);
   avvisa("");
-  sala.fineInSospeso = false;
+}
+
+function esciDallaStanza() {
+  [sala.timerRete, sala.timerRisposta].forEach(clearTimeout);
+  sala.timerRisposta = undefined;
+  avvisa("");
+  sala.collegata = false;
   const ws = state.ws;
   state.ws = null;
   ws?.close();
@@ -649,7 +729,7 @@ function registra(status) {
   const via = cardSopra();
   if (via) { via.dataset.pos = "via"; via.style.pointerEvents = "none"; }
   film.status = status;
-  sala.ultimo = { film, match: false, dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
+  sala.ultimo = { film, match: state.matches.includes(film), dir: status === "rented" ? 1 : status === "passed" ? -1 : 0 };
   invia({ tipo: "swipe", movieId: film.id, decisione: status });
 
   const r = ridotto();
@@ -678,11 +758,11 @@ function vota(si) {
 function vetoCurrent() {
   const card = cardSopra();
   const film = sala.corrente;
-  if (occupato() || !sala.swipe || !sala.swipe.attivo || !card || !film) return;
+  if (occupato() || !sala.swipe || !sala.swipe.attivo || !card || !film || state.matches.includes(film)) return;
   sala.swipe.disattiva();
   gsap.killTweensOf(card);
   gsap.to(card, { y: 40, scale: 0.92, opacity: 0, duration: ridotto() ? 0.15 : 0.3, ease: "power2.out", onComplete: () => card.remove() });
-  avvisaBreve(`«${film.title}» è escluso per tutti. Con Riavvolgi ci ripensi.`);
+  avvisaBreve(`«${film.title}» non può più vincere. Con Riavvolgi ci ripensi.`);
   registra("vetoed");
 }
 
@@ -726,26 +806,33 @@ function linkInvito() {
   return `${location.origin}/?stanza=${state.roomId ?? ""}`;
 }
 
+const presentatiInSala = () => invia({ tipo: "join", uid: state.uid, nome: state.participantName });
+
 function connettiStanza() {
   if (!state.roomId || state.ws || sala.assente) return;
   clearTimeout(sala.timerRete);
   const protocollo = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${protocollo}//${location.host}/api/rooms/${state.roomId}/ws`);
   state.ws = ws;
-  ws.addEventListener("open", () => invia({ tipo: "join", uid: state.uid, nome: state.participantName }));
+  ws.addEventListener("open", presentatiInSala);
   ws.addEventListener("message", (evento) => riceviMessaggio(/** @type {MessaggioServer} */ (JSON.parse(evento.data))));
-  ws.addEventListener("close", async () => {
-    if (state.ws !== ws) return;
-    state.ws = null;
-    const maiEntrati = !sala.collegata;
-    scollega();
-    avvisa(RETE_PERSA);
-    sala.timerRete = setTimeout(connettiStanza, Math.min(15_000, 1000 * 2 ** sala.tentativi++));
-    if (!maiEntrati) return;
-    // un WebSocket rifiutato non dice perché: la stessa richiesta senza upgrade sì
-    const risposta = await fetch(`/api/rooms/${state.roomId}/ws`).catch(() => null);
-    if (risposta?.status === 404 && document.body.classList.contains("in-sala")) mostraStanzaAssente();
-  });
+  ws.addEventListener("close", () => perdiCollegamento(ws));
+}
+
+/** @param {WebSocket} ws */
+async function perdiCollegamento(ws) {
+  if (state.ws !== ws) return;
+  state.ws = null;
+  clearTimeout(sala.timerRisposta);
+  sala.timerRisposta = undefined;
+  const maiEntrati = !sala.collegata;
+  scollega();
+  avvisa(RETE_PERSA);
+  sala.timerRete = setTimeout(connettiStanza, Math.min(15_000, 1000 * 2 ** sala.tentativi++));
+  if (!maiEntrati) return;
+  // un WebSocket rifiutato non dice perché: la stessa richiesta senza upgrade sì
+  const risposta = await fetch(`/api/rooms/${state.roomId}/ws`).catch(() => null);
+  if (risposta?.status === 404 && document.body.classList.contains("in-sala")) mostraStanzaAssente();
 }
 
 function mostraStanzaAssente() {
@@ -756,37 +843,56 @@ function mostraStanzaAssente() {
   $("#spareggio").hidden = true;
   const fine = $("#fine");
   fine.innerHTML = `
-    <span class="schienale" aria-hidden="true"></span>
     <h2>Questa sala non esiste</h2>
-    <p>Il link non è completo o è sbagliato: fattelo rimandare.</p>
-    <div class="fine-azioni">
-      <button class="btn btn-primario" id="btn-sala-nuova">Apri una stanza</button>
-      <button class="link" id="btn-sala-assente">Torna alla home</button>
-    </div>`;
+    <p>Il link non è completo o è sbagliato: fattelo rimandare.</p>`;
+  $("#zona-fine").innerHTML = `
+    <button class="btn btn-primario" id="btn-sala-nuova">Apri una stanza</button>
+    <button class="link" id="btn-sala-assente">Torna alla home</button>`;
   document.body.classList.add("sala-assente");
   chiudiBenvenuto();
   cambiaStanza(null);
+  history.replaceState(passo("view-room"), "", location.pathname);
   $("#btn-sala-nuova").addEventListener("click", () => showScreen("view-create"));
   $("#btn-sala-assente").addEventListener("click", () => showScreen("view-landing"));
-  fine.hidden = false;
-  schermo.inert = false;
+  clearTimeout(sala.timerComandi);
+  fine.hidden = $("#zona-fine").hidden = false;
+  schermo.inert = $("#zona-fine").inert = false;
 }
 
 // Il telefono chiude la connessione quando l'app va in secondo piano: al ritorno non si aspetta il prossimo tentativo.
 function ricollegaSubito() {
-  if (document.visibilityState === "visible" && document.body.classList.contains("in-sala")) connettiStanza();
+  if (document.visibilityState === "visible" && inStanza()) connettiStanza();
 }
 document.addEventListener("visibilitychange", ricollegaSubito);
 window.addEventListener("online", ricollegaSubito);
+// senza rete il WebSocket può restare «aperto» per minuti: lo si chiude appena il telefono lo dice
+window.addEventListener("offline", tagliaCollegamento);
+function tagliaCollegamento() {
+  const ws = state.ws;
+  if (!ws) return;
+  perdiCollegamento(ws);
+  ws.close();
+}
 
-/** @param {MessaggioClient} messaggio */
+const ATTESA_RISPOSTA_MS = 5000;
+
+/** La stanza risponde a ogni messaggio: se tace, la linea è morta anche se il telefono non lo dice. @param {MessaggioClient} messaggio */
 function invia(messaggio) {
-  if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify(messaggio));
+  if (state.ws?.readyState !== WebSocket.OPEN) return;
+  state.ws.send(JSON.stringify(messaggio));
+  sala.timerRisposta ??= setTimeout(tagliaCollegamento, ATTESA_RISPOSTA_MS);
 }
 
 /** @param {MessaggioServer} messaggio */
 function riceviMessaggio(messaggio) {
+  clearTimeout(sala.timerRisposta);
+  sala.timerRisposta = undefined;
   if (messaggio.tipo === "stanza") {
+    const mazzoPrima = state.deck; // vuoto al primo ingresso: allora non c'è niente da raccontare
+    const matchPrima = new Set(state.matches.map((m) => m.id));
+    const persi = mazzoPrima.filter((m) => m.status !== "pending" && !messaggio.tuoi[String(m.id)]).length;
+    const confermaPersa = sala.confermaInSospeso && !messaggio.serata;
+    sala.confermaInSospeso = false;
     state.filters = messaggio.filtri;
     state.conteggi = messaggio.conteggi;
     state.partecipanti = messaggio.partecipanti;
@@ -799,7 +905,11 @@ function riceviMessaggio(messaggio) {
     }
     sala.collegata = true;
     sala.tentativi = 0;
-    schermo.inert = false;
+    try { localStorage.setItem(STANZA_STORAGE, state.roomId ?? ""); } catch { /* navigazione privata: al rientro si riscrive il nome */ }
+    // anche dopo una ricarica: chi è andato a mandare il link ritrova l'invito
+    sala.daInvitare = !sala.iniziata && messaggio.spareggio?.fase === "solo" && Object.keys(messaggio.tuoi).length === 0;
+    $("#benvenuto").hidden = $("#zona-invito").hidden = !sala.daInvitare;
+    schermo.inert = $("#zona-fine").inert = false;
     avvisa("");
     const fasePrima = state.spareggio?.fase;
     state.spareggio = messaggio.spareggio;
@@ -816,18 +926,26 @@ function riceviMessaggio(messaggio) {
     renderFila();
     renderMatches();
     saveHistorySession(); // i match scattati mentre non c'eri
+    if (messaggio.serata || schermataAttiva("view-summary")) return riceviSerata(messaggio.serata);
+    state.serata = null;
     const el = monta();
     if (!sala.matchAperto) entra(el); // a luci spente la card aspetta dietro la proiezione
     // lo aspettavamo ed è stato deciso mentre eravamo scollegati
     if (vincitore && (fasePrima === "attesa" || fasePrima === "scelta")) proiettaVincitore(vincitore, fasePrima === "scelta");
+    const nuovo = mazzoPrima.length > 0 && messaggio.match.filter((m) => !matchPrima.has(m.movieId)).at(-1);
+    if (nuovo) annunciaMatch(nuovo.movieId, `${nuovo.si} sì su ${nuovo.membri}. È successo mentre non c'eri.`);
+    if (confermaPersa) avvisaBreve("La conferma non è partita: riprova.", 4000);
+    else if (persi) avvisaBreve(persi === 1 ? "1 voto non è arrivato: il film torna nel mazzo." : `${persi} voti non sono arrivati: i film tornano nel mazzo.`, 4000);
     return;
   }
   if (messaggio.tipo === "aggiornamento") {
+    sala.confermaInSospeso = false;
     state.conteggi = messaggio.conteggi;
     state.partecipanti = messaggio.partecipanti;
     state.people = messaggio.partecipanti.length;
     renderFila();
     riceviSpareggio(messaggio.spareggio);
+    riceviSerata(messaggio.serata, messaggio.riapertaDa);
     return;
   }
   if (messaggio.tipo === "match") {
@@ -838,35 +956,40 @@ function riceviMessaggio(messaggio) {
 }
 
 /**
- * Un titolo ha raggiunto la soglia: va in programma per tutti. Se è l'ultimo voto nostro, si apre la proiezione.
+ * Un titolo ha raggiunto la soglia: va in programma e le luci si spengono per tutti.
+ * Se era già in programma è arrivato un sì in ritardo: cambia solo il numero.
  * @param {number} movieId
  * @param {number} si
  * @param {number} membri
  */
 function riceviMatch(movieId, si, membri) {
   const film = state.deck.find((m) => m.id === movieId);
-  if (!film || state.matches.some((m) => m.id === movieId)) return;
+  if (!film) return;
   film.voteCount = si;
-  state.matches.unshift(film);
+  const nuovo = !state.matches.includes(film);
+  if (nuovo) state.matches.push(film);
   renderMatches();
   saveHistorySession();
+  if (!nuovo) return;
+  if (sala.ultimo?.film === film) sala.ultimo.match = true;
+  togliVinti();
+  const usciti = membri > state.people ? ", contando chi è uscito" : ""; // sennò il numero non torna con le poltrone
+  const esito = film.status === "passed" ? "Tu avevi detto no, ma la sala ha deciso così." : si === membri ? "Tutti d'accordo." : "Maggioranza raggiunta.";
+  setTimeout(() => annunciaMatch(movieId, `${si} sì su ${membri}${usciti}. ${esito}`), ridotto() ? 0 : 220);
+}
 
-  const mioVoto = sala.ultimo && sala.ultimo.film.id === movieId ? sala.ultimo : null;
-  if (!mioVoto) {
-    $("#annuncio").textContent = `Match: ${film.title}, ${si} sì su ${membri}.`;
-    togliVinti();
-    return;
-  }
-  mioVoto.match = true;
-  if (pendenti().length === 0) {
-    clearTimeout(sala.timerFine);
-    sala.fineInSospeso = true;
-  }
-  const voti = `${si} sì su ${membri}. ${state.filters.mode === "unanimita" ? "Tutti d'accordo." : "Maggioranza raggiunta."}`;
-  const nota = mioVoto.dir === 1
-    ? "È in programma. Il resto del mazzo vi aspetta."
-    : "Tu avevi detto no, ma la sala ha deciso così. Lo trovi in programma.";
-  sala.timerMatch = setTimeout(() => apriMatch(film, voti, nota), ridotto() ? 0 : 220);
+/**
+ * Le luci si spengono, ma mai sotto il dito. A chi legge un biglietto, o ha già le luci spente su un altro film, basta un avviso.
+ * @param {number} movieId
+ * @param {string} voti
+ */
+function annunciaMatch(movieId, voti) {
+  const film = state.matches.find((m) => m.id === movieId);
+  if (!film || !inStanza() || state.serata) return;
+  if (ditoGiu) { setTimeout(() => annunciaMatch(movieId, voti), 220); return; }
+  const occupata = sala.matchAperto || sala.daInvitare || document.body.classList.contains("programma-aperto");
+  if (schermataAttiva("view-room") && !occupata) apriMatch(film, voti);
+  else avvisaBreve(`Match: «${film.title}». ${voti}`, 4000);
 }
 
 // ---------------------------------------------------------------
@@ -883,7 +1006,7 @@ function aggiungiVincitore() {
   const film = state.deck.find((m) => m.id === esito.vincitore);
   if (!film || state.matches.some((m) => m.id === film.id)) return null;
   film.spareggio = true;
-  state.matches.unshift(film);
+  state.matches.push(film);
   return film;
 }
 
@@ -892,11 +1015,44 @@ function aggiungiVincitore() {
  * @param {boolean} conScelta si è scelto fra più film, non ne era rimasto uno solo
  */
 function proiettaVincitore(film, conScelta) {
-  clearTimeout(sala.timerFine);
-  sala.fineInSospeso = pendenti().length === 0;
   const sorteggio = state.spareggio?.fase === "deciso" && state.spareggio.sorteggio;
   const come = sorteggio ? "Parità: ha deciso il sorteggio." : conScelta ? "Il più scelto allo spareggio." : "Il film dello spareggio.";
-  apriMatch(film, come, "È in programma. Buona visione.");
+  apriMatch(film, come);
+}
+
+/**
+ * Qualcuno ha confermato il film, o ci ha ripensato: vale per tutti, anche per chi si collega dopo.
+ * @param {Serata | null} nuova
+ * @param {string} [riapertaDa]
+ */
+function riceviSerata(nuova, riapertaDa) {
+  const uguale = JSON.stringify(nuova) === JSON.stringify(state.serata);
+  const nelRiepilogo = schermataAttiva("view-summary");
+  if (uguale && (!nuova || nelRiepilogo)) return;
+  state.serata = nuova;
+  renderMatches();
+  if (!nuova) return avvisaBreve(`${riapertaDa ? `${riapertaDa} ha riaperto la scelta` : "La scelta è riaperta"}: potete confermare un altro film.`, 4000);
+  const film = state.matches.find((m) => m.id === nuova.movieId);
+  $("#annuncio").textContent = `Stasera si guarda ${film?.title}. ${chiHaConfermato(nuova)}`;
+  if (nelRiepilogo) return;
+  // il riepilogo prende il posto della sala: con Indietro non si rientra in una sala chiusa
+  history.replaceState(passo("view-summary"), "", indirizzo("view-summary"));
+  showScreen("view-summary", true);
+  $("#summary-titolo").focus({ preventScroll: true });
+  // si apre mentre uno sta toccando altro: «Torna in sala» sotto il dito riaprirebbe la serata a tutti
+  const azioni = $("#view-summary .pagina-azioni");
+  azioni.inert = true;
+  setTimeout(() => { azioni.inert = false; }, 1000);
+}
+
+/** @param {Serata} serata */
+const chiHaConfermato = ({ da, tua }) => (tua ? "Confermato da te, per tutti." : `Confermato da ${da}, per tutti.`);
+
+/** «Guardiamo questo»: il riepilogo si apre quando la stanza risponde, a tutti insieme. @param {number} movieId */
+function conferma(movieId) {
+  if (!sala.collegata) return avvisa(RETE_PERSA);
+  sala.confermaInSospeso = true;
+  invia({ tipo: "conferma", movieId });
 }
 
 /** @param {StatoSpareggio | null} nuovo */
@@ -931,7 +1087,7 @@ function mostraSpareggio() {
     .map((film) => `
       <button type="button" class="finalista" data-id="${film.id}">
         <span class="finalista-schermo" style="${stileFoto(film)}">${formaDi(film)}</span>
-        <span class="finalista-titolo">${escapa(film.title)}</span>
+        <span class="finalista-titolo"><span>${escapa(film.title)}</span></span>
       </button>`)
     .join("");
   $("#spareggio").hidden = false;
@@ -946,46 +1102,85 @@ function renderSpareggio() {
   const { tua, mancano, procedibile } = state.spareggio;
   $("#finalisti").classList.toggle("scelto", tua !== null);
   $$(".finalista").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.id) === tua)));
-  $("#spareggio-attesa").innerHTML = tua === null ? "Vince il più scelto. Nessuno vede la tua scelta." : attesa("scegliere", mancano, procedibile);
+  $("#spareggio-attesa").innerHTML = tua === null ? "Vince il più scelto. Nessuno vede la tua scelta." : `<span>${chiManca("scegliere", mancano, procedibile)}</span>${procedibile ? PROCEDI : ""}`;
 }
 
 /**
- * Chi manca e, se sono tutte persone uscite, il pulsante per non aspettarle.
  * @param {string} cosa
  * @param {number} mancano
- * @param {boolean} procedibile
+ * @param {boolean} procedibile mancano solo persone uscite: si può andare avanti senza
  */
-function attesa(cosa, mancano, procedibile) {
+function chiManca(cosa, mancano, procedibile) {
   const chi = mancano === 1 ? "Manca ancora 1 persona" : `Mancano ancora ${mancano} persone`;
-  return procedibile
-    ? `<span>${chi}, ma ${mancano === 1 ? "è uscita" : "sono uscite"}.</span> <button type="button" class="btn btn-secondario" data-procedi>Avanti senza</button>`
-    : `<span>${chi} a ${cosa}.</span>`;
+  return procedibile ? `${chi}, ma ${mancano === 1 ? "è uscita" : "sono uscite"}.` : `${chi} a ${cosa}.`;
 }
+const PROCEDI = `<button type="button" class="btn btn-primario" data-procedi>Avanti senza</button>`;
 
-schermo.addEventListener("click", (e) => {
+$(".sala").addEventListener("click", (e) => {
   const bersaglio = /** @type {Element} */ (e.target);
   const finalista = /** @type {HTMLElement | null} */ (bersaglio.closest(".finalista"));
   if (finalista) invia({ tipo: "scelta", movieId: Number(finalista.dataset.id) });
   if (bersaglio.closest("[data-procedi]")) invia({ tipo: "procedi" });
 });
+document.addEventListener("click", (e) => { // il pulsante c'è sul biglietto in sala e nel riepilogo
+  const pulsante = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest("[data-conferma]"));
+  if (pulsante) conferma(Number(pulsante.dataset.conferma));
+});
+
+/** La pagina TMDB con noleggio e streaming in Italia (dati JustWatch). @param {FilmMazzo} m */
+const linkDove = (m) => `https://www.themoviedb.org/movie/${m.id}/watch?locale=IT`;
 
 /** Come un film è finito in programma. @param {FilmMazzo} m */
 const comeHaVinto = (m) => (m.spareggio ? "allo spareggio" : `${m.voteCount} sì`);
 
-// La fila: una poltrona a testa.
-function renderFila() {
-  if (state.people > 1) chiudiBenvenuto();
-  $$("#fila .poltrona").forEach((sedia) => sedia.remove());
-  $("#fila").insertAdjacentHTML("beforeend", state.partecipanti
-    .map((nome) => {
-      const sono = nome === state.participantName;
-      return `<li class="poltrona${sono ? " tu" : ""}"><span class="schienale"></span><span class="nome">${escapa(sono ? "Tu" : nome)}</span></li>`;
-    })
-    .join(""));
-  descriviFila();
+// La fila: una poltrona a testa, con qualcuno seduto dentro. L'aspetto dipende solo dal nome:
+// Giulia ha la stessa faccia su tutti i telefoni.
+const MAGLIE = ["#5E9FA3", "#E2A24A", "#D98A93", "#7C8FC4", "#8DA86B", "#B98BC0"];
+const PELLI = ["#E9B48F", "#C98A62", "#F1C7A6", "#8A5637"];
+const CAPELLI = ["#6E4A3A", "#C9CEDB", "#C4633A", "#2E2A33", "#E0B565"];
+const CORTI = `<path d="M7.5-6A9.9 9.9 0 1 0-5 8.6C-3.5 4-4-1 0-3.5 3-4.5 6-4 7.5-6z"/>`;
+const PETTINATURE = [
+  CORTI,
+  `<path d="M7.5-6A10 10 0 0 0-10-2C-11.5 6-11 13-8 18L0 17C-3 10-4-1 0-3.5 3-4.5 6-4 7.5-6z"/>`,
+  `${CORTI}<circle cx="-7.5" cy="-9" r="4.2"/>`,
+  `<circle cx="-7" cy="-6" r="5"/><circle cx="-1" cy="-9" r="5"/><circle cx="4.5" cy="-7.5" r="3.8"/><circle cx="-9.5" cy="0" r="4.5"/><circle cx="-7" cy="5.5" r="4"/>`,
+];
+
+/** @param {string} nome */
+function ominoDi(nome) {
+  let n = 7;
+  for (const c of nome.toLowerCase()) n = (n * 31 + (c.codePointAt(0) ?? 0)) % 1_000_003;
+  /** Ogni tratto prende cifre diverse dello stesso numero. @param {string[]} da @param {number} passo */
+  const scegli = (da, passo) => da[Math.floor(n / passo) % da.length];
+  const pelle = scegli(PELLI, 7);
+  return `<svg class="omino" viewBox="0 0 54 74" aria-hidden="true">
+    <path d="M11 50V37a11 11 0 0 1 11-11h10a11 11 0 0 1 11 11v13z" fill="${scegli(MAGLIE, 1)}"/>
+    <g transform="translate(27 15) scale(${n % 2 ? 1 : -1} 1)"><circle r="9.5" fill="${pelle}"/><circle cx="9.6" cy="1.5" r="1.9" fill="${pelle}"/><g fill="${scegli(CAPELLI, 41)}">${scegli(PETTINATURE, 211)}</g><circle cx="5" cy="-1.5" r="1.1" fill="#1A2030"/><path d="M4 4.4q2 1.6 3.8 0" fill="none" stroke="#1A2030" stroke-width="1.1" stroke-linecap="round"/></g>
+  </svg>`;
 }
 
-
+/** Chi è già seduto: arriva un aggiornamento a ogni voto, e la fila si rifà solo se cambia qualcuno. @type {string[]} */
+let seduti = [];
+function renderFila() {
+  if (state.people > 1) chiudiBenvenuto();
+  descriviFila();
+  if (JSON.stringify(seduti) === JSON.stringify(state.partecipanti)) return;
+  const prima = [...seduti];
+  seduti = state.partecipanti;
+  $$("#fila .poltrona").forEach((sedia) => sedia.remove());
+  const io = seduti.indexOf(state.participantName); // due persone con lo stesso nome: una sola sono io
+  $("#fila").insertAdjacentHTML("beforeend", seduti
+    .map((nome, i) => `<li class="poltrona${i === io ? " tu" : ""}">${ominoDi(nome)}<span class="schienale"></span><span class="nome">${escapa(i === io ? "Tu" : nome)}</span></li>`)
+    .join(""));
+  if (ridotto()) return;
+  // chi arriva si siede: spunta da dietro lo schienale
+  const nuovi = $$("#fila .poltrona").filter((_, i) => {
+    const posto = prima.indexOf(seduti[i]);
+    if (posto >= 0) prima.splice(posto, 1);
+    return posto < 0;
+  });
+  if (nuovi.length) gsap.from(nuovi.map((sedia) => $(".omino", sedia)), { yPercent: 32, opacity: 0, duration: 0.45, stagger: 0.06, ease: "power3.out", clearProps: "transform,opacity" });
+}
 
 function descriviFila() {
   const film = sala.corrente;
@@ -998,13 +1193,22 @@ function descriviFila() {
  * @param {FilmMazzo[]} film
  */
 const vociBiglietto = (film) => film
-  .map((m) => `<li style="${stileFoto(m)}"><span class="foto">${formaDi(m)}</span><span><b>${escapa(m.title)}</b><small>${rigaDati(comeHaVinto(m), m.genre, m.releaseYear)}</small></span></li>`)
+  .map((m) => `<li style="${stileFoto(m)}"><span class="foto">${formaDi(m)}</span><span><b>${escapa(m.title)}</b><small>${rigaDati(comeHaVinto(m), m.genre, m.releaseYear)}</small><a class="dove" href="${linkDove(m)}" target="_blank" rel="noopener" aria-label="Dove vederlo, ${escapa(m.title)}: ${escapa(CQMazzo.testoDove(m))}">${escapa(CQMazzo.testoDove(m))}</a>${state.serata ? "" : `<button type="button" class="btn conferma" data-conferma="${m.id}" aria-label="Guardiamo questo: ${escapa(m.title)}">Guardiamo questo</button>`}</span></li>`)
   .join("");
 
 function renderMatches() {
   $("#n-match").textContent = String(state.matches.length);
   $("#apri-programma").hidden = state.matches.length === 0;
-  $("#match-list").innerHTML = vociBiglietto(state.matches);
+  $("#match-list").innerHTML = vociBiglietto(perVoti());
+  if (schermataAttiva("view-summary")) renderSummary();
+  // le righe si sono spostate: per un attimo non si tocca, o si confermerebbe il film sbagliato
+  const ordine = JSON.stringify([state.serata?.movieId, ...perVoti().map((m) => m.id)]);
+  if (ordine === sala.ordine) return;
+  sala.ordine = ordine;
+  const elenchi = $$("#match-list, #summary-list");
+  elenchi.forEach((el) => { el.inert = true; });
+  clearTimeout(sala.timerElenco);
+  sala.timerElenco = setTimeout(() => elenchi.forEach((el) => { el.inert = false; }), 1000);
 }
 
 function updateStats() {
@@ -1014,6 +1218,7 @@ function updateStats() {
   $pulsante("#btn-rewind").disabled = !annullabile;
   const finito = daVotare.size === 0;
   $pulsante("#btn-rent").disabled = $pulsante("#btn-pass").disabled = $pulsante("#btn-veto").disabled = finito || !sala.collegata || spareggioAperto();
+  if (sala.corrente && state.matches.includes(sala.corrente)) $pulsante("#btn-veto").disabled = true; // ha già vinto
 }
 
 function mostraFine() {
@@ -1021,23 +1226,43 @@ function mostraFine() {
   updateStats();
   const hasMatches = state.matches.length > 0;
   const { spareggio } = state;
-  const seguito = spareggio?.fase === "attesa" ? `<div class="spareggio-attesa">${attesa("finire", spareggio.mancano, spareggio.procedibile)}<span>Senza match si va allo spareggio.</span></div>`
-    : spareggio?.fase === "niente" ? "<p>Nessun film da portare allo spareggio: rimescolate o cambiate filtri.</p>" : "";
+  const aspetta = spareggio?.fase === "attesa" ? spareggio : null; // gli altri stanno ancora votando: non è finita per tutti
+  const daSolo = spareggio?.fase === "solo";
+  const testo = hasMatches ? (state.matches.length > 1 ? "Avete più di un film in programma: scegliete quello di stasera." : "Il film di stasera c'è.")
+    : daSolo ? "I tuoi voti sono salvati. Per un match serve almeno un'altra persona."
+    : aspetta ? "Se nessun film fa match, si va allo spareggio."
+    : `Avete visto tutti i film, e nessun match è scattato.${spareggio?.fase === "niente" ? " Provate con altri filtri, o rivotate gli stessi." : ""}`;
   const daRimescolare = CQMazzo.rimescolabili(state.deck, state.matches).length > 0;
   const fine = $("#fine");
   fine.innerHTML = `
     ${hasMatches ? `<div class="fine-locandine">${state.matches.slice(0, 3).map((m) => `<span class="foto" style="${stileFoto(m)}">${formaDi(m)}</span>`).join("")}</div>` : ""}
-    <h2>Fine del mazzo</h2>
-    <p>${hasMatches ? "Il film di stasera c'è." : "Avete visto tutti i film, e nessun match è scattato."}</p>
-    ${seguito}
-    <div class="fine-azioni">
-      ${hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : ""}
-      ${daRimescolare ? `<button class="${hasMatches ? "link" : "btn btn-secondario"}" id="btn-new-deck">Rimescola il mazzo</button>` : ""}
-      ${$pulsante("#btn-rewind").disabled ? "" : `<button class="link" id="btn-ripensaci">Annulla l'ultimo voto</button>`}
-    </div>`;
-  fine.querySelector("#btn-ripensaci")?.addEventListener("click", riavvolgi);
-  if (daRimescolare) $("#btn-new-deck").addEventListener("click", openNewDeck);
+    <h2>${aspetta || daSolo ? "Hai finito il mazzo" : "Fine del mazzo"}</h2>
+    ${aspetta ? `<p class="fine-chi">${chiManca("finire", aspetta.mancano, aspetta.procedibile)}</p>` : ""}
+    <p>${testo}</p>`;
+  const niente = spareggio?.fase === "niente"; // rivotare film già scartati è il ripiego, non la via principale
+  const principale = niente ? `<button class="btn btn-primario" id="btn-altri-filtri">Apri un'altra stanza</button>` : hasMatches ? `<button class="btn btn-primario" id="btn-view-summary">Vedi il riepilogo</button>` : aspetta?.procedibile ? PROCEDI : daSolo ? `<button class="btn btn-primario" id="btn-invita-fine">Invita il gruppo</button>` : "";
+  const zona = $("#zona-fine");
+  const comandi = () => [...zona.querySelectorAll("button")].map((b) => b.id).join();
+  const prima = zona.hidden ? "" : comandi();
+  zona.innerHTML = `
+    ${principale}
+    ${daRimescolare && !daSolo ? `<button class="${principale || aspetta ? "link" : "btn btn-primario"}" id="btn-new-deck">Rivota gli stessi film</button>` : ""}
+    ${$pulsante("#btn-rewind").disabled || niente ? "" : `<button class="link" id="btn-ripensaci">Annulla l'ultimo voto</button>`}`;
+  zona.hidden = false;
+  zona.querySelector("#btn-ripensaci")?.addEventListener("click", riavvolgi);
+  zona.querySelector("#btn-altri-filtri")?.addEventListener("click", () => showScreen("view-create"));
+  zona.querySelector("#btn-invita-fine")?.addEventListener("click", invita);
+  zona.querySelector("#btn-new-deck")?.addEventListener("click", openNewDeck);
   if (hasMatches) $("#btn-view-summary").addEventListener("click", () => showScreen("view-summary"));
+  if (comandi() !== prima) {
+    // nascono dove un attimo prima si votava: per un secondo non rispondono, o un tocco in più rivoterebbe tutto
+    zona.inert = true;
+    clearTimeout(sala.timerComandi);
+    sala.timerComandi = setTimeout(() => {
+      zona.inert = !sala.collegata;
+      if (!zona.hidden && document.activeElement === document.body) zona.querySelector("button")?.focus({ preventScroll: true });
+    }, 1000);
+  }
   const primaVolta = fine.hidden;
   fine.hidden = false;
   if (primaVolta && !ridotto()) gsap.fromTo(fine, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.45, ease: "expo.out" });
@@ -1075,11 +1300,11 @@ function openNewDeck() {
 /**
  * @param {FilmMazzo} film
  * @param {string} voti come ha vinto
- * @param {string} nota
  */
-function apriMatch(film, voti, nota) {
+function apriMatch(film, voti) {
   if (!$("#view-room").classList.contains("is-active")) return;
   sala.matchAperto = true;
+  [sala.timerFine, sala.timerComandi].forEach(clearTimeout); // la fine del mazzo la mostra chiudiMatch
   chiudiProgramma();
   const pro = $("#proiezione");
   pro.setAttribute("style", stileFoto(film));
@@ -1087,45 +1312,50 @@ function apriMatch(film, voti, nota) {
   $("#btn-celebration-continue").textContent = pendenti().length ? "Continua a votare" : "Torna in sala";
   $("#p-titolo").textContent = film.title;
   $("#p-voti").textContent = voti;
-  $("#m-nota").textContent = nota;
-  $("#annuncio").textContent = `Stasera si guarda ${film.title}. ${voti}`;
+  $("#p-dove").textContent = CQMazzo.testoDove(film);
+  $("#annuncio").textContent = `Stasera si guarda ${film.title}. ${voti} ${CQMazzo.testoDove(film)}.`;
 
-  const zonaVoto = $("#zona-voto");
+  const comandi = $$("#zona-voto, #zona-fine");
   const zonaMatch = $("#zona-match");
   const pulsante = $("#btn-guardiamo");
-  pulsante.onclick = () => { sala.scelto = film.id; showScreen("view-summary"); };
+  pulsante.onclick = () => conferma(film.id);
   const card = $$(".card, .fine, .spareggio", schermo);
-  const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti")];
-  zonaVoto.inert = true;
+  const righe = [$("#p-occhiello"), $("#p-titolo"), $("#p-voti"), $("#p-dove")];
+  comandi.forEach((c) => { c.inert = true; });
   card.forEach((c) => { c.inert = true; });
   pro.hidden = false;
   zonaMatch.hidden = false;
+  // i pulsanti nascono dove un attimo prima c'era «Sì»: finché non si vedono bene non rispondono
+  zonaMatch.inert = true;
+  const pronti = () => { zonaMatch.inert = false; pulsante.focus({ preventScroll: true }); };
   if (sala.sequenza) sala.sequenza.kill();
   gsap.killTweensOf("#fine"); // se stava entrando non deve riaffiorare dietro la proiezione
 
   if (ridotto()) {
     gsap.set(card, { opacity: 0 });
-    gsap.set(zonaVoto, { opacity: 0 });
+    gsap.set(comandi, { opacity: 0 });
     gsap.set("#fila", { filter: "brightness(0.36)" });
     gsap.set(righe, { opacity: 1, y: 0 });
     gsap.set(pro, { scale: 1 });
-    gsap.fromTo(["#luci", pro, zonaMatch], { opacity: 0 }, { opacity: (i) => (i === 0 ? 0.9 : 1), duration: 0.2, onComplete: () => pulsante.focus({ preventScroll: true }) });
+    sala.sequenza = gsap.timeline({ onComplete: pronti })
+      .fromTo(["#luci", pro, zonaMatch], { opacity: 0 }, { opacity: (i) => (i === 0 ? 0.9 : 1), duration: 0.2 })
+      .to({}, { duration: 0.6 }); // il tempo di accorgersene
     return;
   }
 
   const LENTO = 2.2; // il tempo di un dimmer di sala
-  sala.sequenza = gsap.timeline({ onComplete: () => pulsante.focus({ preventScroll: true }) })
+  sala.sequenza = gsap.timeline({ onComplete: pronti })
     // la sala: pareti, poltrone e comandi scendono insieme, piano
     .to("#luci", { opacity: 0.9, duration: LENTO, ease: "sine.inOut" }, 0)
     .to("#fila", { filter: "brightness(0.36)", duration: LENTO, ease: "sine.inOut" }, 0)
-    .to(zonaVoto, { opacity: 0, duration: 0.7, ease: "power1.out" }, 0)
+    .to(comandi, { opacity: 0, duration: 0.7, ease: "power1.out" }, 0)
     // lo schermo: il mazzo lascia il posto al film scelto, che resta acceso
     .to(card, { opacity: 0, duration: 0.4, ease: "power1.out" }, 0)
     .fromTo(pro, { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.1)
     // i titoli: il titolo guida, le altre due righe lo seguono da vicino
     .fromTo(righe[1], { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.55)
     .fromTo(righe[0], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.75)
-    .fromTo(righe[2], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.95)
+    .fromTo(righe.slice(2), { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power1.out" }, 0.95)
     // mentre il buio si completa lo schermo si avvicina appena
     .to(pro, { scale: 1.035, duration: LENTO - 0.9, ease: "sine.inOut" }, 1.0)
     // a luci quasi spente arriva il comando per tornare a votare
@@ -1135,27 +1365,28 @@ function apriMatch(film, voti, nota) {
 function chiudiMatch(subito = false) {
   if (!sala.matchAperto) return;
   const pro = $("#proiezione");
-  const zonaVoto = $("#zona-voto");
+  const comandi = $$("#zona-voto, #zona-fine");
   const zonaMatch = $("#zona-match");
   const card = $$(".card, .fine, .spareggio", schermo);
   if (sala.sequenza) sala.sequenza.kill();
   const fatto = () => {
     pro.hidden = true;
     zonaMatch.hidden = true;
-    zonaVoto.inert = false;
+    $("#zona-voto").inert = false;
+    $("#zona-fine").inert = !sala.collegata;
     card.forEach((c) => { c.inert = c.dataset.pos === "sotto"; });
     $("#spareggio").hidden = true;
-    gsap.set(["#luci", "#fila", pro, zonaVoto, zonaMatch, ...card], { clearProps: "opacity,filter,transform" });
+    gsap.set(["#luci", "#fila", pro, zonaMatch, ...comandi, ...card], { clearProps: "opacity,filter,transform" });
     const s = cardSotto();
     if (s) gsap.set(s, { scale: 0.94 }); // la card sotto tiene la sua scala ridotta
     sala.matchAperto = false;
     if (subito) return;
-    if (sala.fineInSospeso) { sala.fineInSospeso = false; mostraFine(); }
-    else if (!cardSopra() && pendenti().length > 0) entra(monta()); // lo spareggio aveva preso il posto del mazzo
+    if (pendenti().length === 0) mostraFine();
+    else if (!cardSopra()) entra(monta()); // lo spareggio aveva preso il posto del mazzo
     else togliVinti();
     // il numero in alto fa un piccolo scatto: il film è arrivato in programma
     if (!ridotto()) gsap.fromTo("#n-match", { scale: 1.35 }, { scale: 1, duration: 0.45, ease: "back.out(2.5)" });
-    const dopo = pendenti().length ? $("#btn-rent") : $("#fine button");
+    const dopo = pendenti().length ? $("#btn-rent") : $("#zona-fine button");
     dopo?.focus({ preventScroll: true });
   };
   if (subito || ridotto()) return fatto();
@@ -1165,7 +1396,7 @@ function chiudiMatch(subito = false) {
     .to("#fila", { filter: "brightness(1)", duration: 0.8, ease: "power2.out" }, 0)
     .to([pro, zonaMatch], { opacity: 0, duration: 0.3, ease: "power1.out" }, 0)
     .to(card.filter((c) => c.id !== "spareggio"), { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.2)
-    .to(zonaVoto, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.25);
+    .to(comandi, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.25);
 }
 
 // ---------------------------------------------------------------
@@ -1230,10 +1461,11 @@ async function condividi(cosa, copiato) {
   }
 }
 
-$$("[data-invita]").forEach((b) => b.addEventListener("click", () => condividi({ url: linkInvito() }, "Link copiato: mandalo al gruppo.")));
+const invita = () => condividi({ url: linkInvito() }, "Link copiato: mandalo al gruppo.");
+$$("[data-invita]").forEach((b) => b.addEventListener("click", invita));
 $("#btn-condividi").addEventListener("click", () => {
-  const titoli = perVoti().map((m) => m.title);
-  condividi({ text: `Stasera si guarda ${titoli[0]}.${titoli.length > 1 ? ` In lista anche: ${titoli.slice(1).join(", ")}.` : ""}` }, "Copiato: incollalo nel gruppo.");
+  const [scelto, ...altri] = perVoti();
+  condividi({ text: `Stasera si guarda ${scelto.title}. ${CQMazzo.testoDove(scelto)}.${altri.length ? ` In lista anche: ${altri.map((m) => m.title).join(", ")}.` : ""} Dettagli:`, url: linkDove(scelto) }, "Copiato: incollalo nel gruppo.");
 });
 
 const OGGI = new Date().toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
@@ -1320,15 +1552,23 @@ function renderHistory() {
 // col numero di sì: un ordine che qui ha senso mostrare.
 // ---------------------------------------------------------------
 
-/** Prima il film scelto con "Guardiamo questo", poi per numero di sì. */
-const perVoti = () => [...state.matches].sort((a, b) => Number(b.id === sala.scelto) - Number(a.id === sala.scelto) || (b.voteCount ?? 0) - (a.voteCount ?? 0));
+/** Prima il film confermato, poi per numero di sì. */
+const perVoti = () => [...state.matches].sort((a, b) => Number(b.id === state.serata?.movieId) - Number(a.id === state.serata?.movieId) || (b.voteCount ?? 0) - (a.voteCount ?? 0));
 
 function renderSummary() {
   const nessuno = state.matches.length === 0;
-  $("#summary-titolo").textContent = nessuno ? "Nessun match, per ora" : "Stasera si guarda";
+  const { serata } = state;
+  $("#summary-titolo").textContent = nessuno ? "Nessun match, per ora" : serata ? "Stasera si guarda" : "In programma";
+  $("#summary-chi").textContent = serata ? chiHaConfermato(serata) : nessuno ? "" : "Quando siete d'accordo, uno di voi conferma il film per tutti.";
+  $("#btn-back-to-room").hidden = serata?.riapribile === false;
+  $("#summary-nota").hidden = !serata;
+  $("#summary-nota").textContent = serata?.riapribile === false ? "La scelta è stata fatta prima che entrassi. La può riaprire solo chi c'era." : "Tornando in sala la scelta si riapre per tutti.";
   $(".biglietto-grande").hidden = nessuno;
-  $("#btn-condividi").hidden = nessuno;
-  $("#summary-list").innerHTML = vociBiglietto(perVoti());
+  $("#btn-condividi").hidden = !serata;
+  // a serata decisa sul biglietto c'è un film solo
+  const [primo, ...altri] = perVoti();
+  $("#summary-list").innerHTML = vociBiglietto(serata ? [primo] : perVoti());
+  $("#summary-altri").textContent = serata && altri.length ? `Vi piaceva anche ${altri.map((m) => `«${m.title}»`).join(", ")}.` : "";
 }
 
 // ---------------------------------------------------------------
@@ -1343,9 +1583,29 @@ $$("#home-fila .poltrona").forEach((sedia, i) => {
 initCreateRoomForm();
 mostraHome();
 
+history.replaceState({ schermata: "view-landing" }, "");
 const stanzaDaLink = new URLSearchParams(location.search).get("stanza");
-if (stanzaDaLink && RE_ID_STANZA.test(stanzaDaLink)) {
-  state.roomId = stanzaDaLink;
-  mostraCodiceSala();
-  showScreen("view-join");
+if (stanzaDaLink !== null) apriLink(stanzaDaLink);
+
+/** Dal link si entra; chi c'era già rientra senza ripresentarsi. Un link sbagliato si dice prima di chiedere il nome. @param {string} id */
+async function apriLink(id) {
+  if (!RE_ID_STANZA.test(id)) return linkSbagliato();
+  state.roomId = id;
+  let ultima = "";
+  try { ultima = localStorage.getItem(STANZA_STORAGE) ?? ""; } catch { /* navigazione privata */ }
+  const conosciuto = ultima === id && joinNameInput.value !== "";
+  if (conosciuto) state.participantName = joinNameInput.value;
+  const schermata = conosciuto ? "view-room" : "view-join";
+  history.replaceState(passo(schermata), "");
+  showScreen(schermata, true);
+  if (conosciuto) return; // se intanto la stanza è scaduta lo scopre la connessione
+  const risposta = await fetch(`/api/rooms/${id}/ws`).catch(() => null);
+  if (risposta?.status === 404 && state.roomId === id && schermataAttiva("view-join")) linkSbagliato();
+}
+
+function linkSbagliato() {
+  cambiaStanza(null);
+  history.replaceState({ schermata: "view-landing" }, "", location.pathname);
+  showScreen("view-room", true);
+  mostraStanzaAssente();
 }

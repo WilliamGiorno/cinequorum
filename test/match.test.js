@@ -39,6 +39,11 @@ test("unanimità: basta un no per non fare match", () => {
   }
 });
 
+test("da soli non c'è mai match, nemmeno col proprio sì", () => {
+  assert.equal(isMatch({ modo: "maggioranza", si: 1, membri: 1 }), false);
+  assert.equal(isMatch({ modo: "unanimita", si: 1, membri: 1 }), false);
+});
+
 test("senza membri non c'è mai match", () => {
   assert.equal(isMatch({ modo: "maggioranza", si: 0, membri: 0 }), false);
   assert.equal(isMatch({ modo: "unanimita", si: 0, membri: 0 }), false);
