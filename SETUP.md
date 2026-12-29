@@ -23,7 +23,8 @@ npm ci
    # poi in .dev.vars: TMDB_READ_TOKEN=il-tuo-token
    ```
 
-   `.dev.vars` non va mai committato (è in `.gitignore`).
+   `.dev.vars` non va mai committato (è in `.gitignore`). Serve il token lungo («API Read Access Token»), non la
+   «API Key» corta. Senza token l'app si apre ma non crea stanze: ognuno usa il suo, un fork non lo contiene.
 
 2. Avvia il Worker locale, con il frontend e l'API sulla stessa porta:
 
@@ -32,6 +33,12 @@ npm ci
    ```
 
    Apri http://localhost:8787/cinequorum/ in due finestre (o una finestra e una in incognito): una crea la stanza, l'altra entra dal link di invito.
+
+Senza token si può lavorare con sei film finti, senza locandine. In un terminale `node test/e2e/tmdb-simulato.js 8831`, in un altro:
+
+```bash
+npx wrangler dev --var TMDB_BASE_URL:http://127.0.0.1:8831 --var TMDB_READ_TOKEN:finto
+```
 
 ## Controlli
 

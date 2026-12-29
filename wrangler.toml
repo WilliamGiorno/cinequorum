@@ -9,7 +9,8 @@ routes = [{ pattern = "williamgiorno.dev/cinequorum*", zone_name = "williamgiorn
 
 # GSAP is served from our own domain but never committed: its licence is not MIT (see README).
 [build]
-command = "cp node_modules/gsap/dist/gsap.min.js frontend/gsap.min.js"
+# node and not cp: Windows has no cp
+command = "node -e \"fs.copyFileSync('node_modules/gsap/dist/gsap.min.js','frontend/gsap.min.js')\""
 
 [observability]
 enabled = true

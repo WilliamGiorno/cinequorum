@@ -186,6 +186,14 @@ describe("creazione stanza", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("creaRoomDiceSeIlTokenTmdbNonVa", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    simulaTmdb(FILM_TMDB, 401);
+    const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.17"));
+    expect(risposta.status).toBe(502);
+    expect(await risposta.json()).toMatchObject({ errore: expect.stringContaining("TMDB_READ_TOKEN") });
+  });
+
   it("creaRoomConTmdbIrraggiungibileRisponde502", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
     const risposta = await exports.default.fetch(richiesta(FILTRI_VALIDI, "198.51.100.15"));
