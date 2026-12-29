@@ -23,7 +23,11 @@ const MAX_PAGINE = 10; // 200 film guardati: oltre, l'host aspetterebbe troppo
 const TAG_PER_GENERE_TMDB = Object.fromEntries(Object.entries(GENERI_TMDB).map(([tag, id]) => [id, tag]));
 
 /** Il fallimento di una chiamata a TMDB: la stanza non si crea, il mazzo non è stato generato. */
-export class ErroreTmdb extends Error {}
+export class ErroreTmdb extends Error {
+  constructor(messaggio: string, readonly stato?: number) {
+    super(messaggio);
+  }
+}
 
 /**
  * Il mazzo di una stanza: TMDB `discover/movie` coi filtri dell'host, come prima della migrazione.
@@ -120,7 +124,7 @@ async function leggi<T>(indirizzo: string, token: string, signal: AbortSignal): 
   try {
     // il token sta nell'header, non nell'indirizzo: gli indirizzi finiscono in log e tracce
     const risposta = await fetch(indirizzo, { headers: { authorization: `Bearer ${token}` }, signal });
-    if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`);
+    if (!risposta.ok) throw new ErroreTmdb(`TMDB ha risposto ${risposta.status}`, risposta.status);
     return (await risposta.json()) as T;
   } catch (errore) {
     if (errore instanceof ErroreTmdb) throw errore;
