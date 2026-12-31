@@ -4,7 +4,6 @@
 
 /** @typedef {import("../tipi/modello").FilmMazzo} FilmMazzo */
 /** @typedef {import("../tipi/modello").FilmTmdb} FilmTmdb */
-/** @typedef {import("../tipi/modello").FiltriStanza} FiltriStanza */
 /** @typedef {import("../tipi/modello").Conteggio} Conteggio */
 /** @typedef {import("../tipi/modello").Modo} Modo */
 /** @typedef {import("../tipi/modello").StatoFilm} StatoFilm */
@@ -87,7 +86,7 @@ function daFilmTmdb(film, status) {
   return { ...film, key: String(film.id), genre: GENRE_LABELS[film.tag] ?? "", status };
 }
 
-/** @type {{ roomId: string | null, uid: string, ws: WebSocket | null, deck: FilmMazzo[], matches: FilmMazzo[], conteggi: Record<string, Conteggio>, partecipanti: string[], people: number, participantName: string, filters: FiltriStanza, spareggio: StatoSpareggio | null, serata: Serata | null }} */
+/** @type {{ roomId: string | null, uid: string, ws: WebSocket | null, deck: FilmMazzo[], matches: FilmMazzo[], conteggi: Record<string, Conteggio>, partecipanti: string[], people: number, participantName: string, spareggio: StatoSpareggio | null, serata: Serata | null }} */
 const state = {
   roomId: null,
   uid: identitaClient(),
@@ -100,7 +99,6 @@ const state = {
   participantName: "",
   spareggio: null,
   serata: null,          // il film confermato per tutti, e da chi
-  filters: { genres: [], providers: [], yearFrom: 2000, yearTo: new Date().getFullYear(), mode: "maggioranza", mood: null },
 };
 
 /**
@@ -898,7 +896,6 @@ function riceviMessaggio(messaggio) {
     const persi = mazzoPrima.filter((m) => m.status !== "pending" && !messaggio.tuoi[String(m.id)]).length;
     const confermaPersa = sala.confermaInSospeso && !messaggio.serata;
     sala.confermaInSospeso = false;
-    state.filters = messaggio.filtri;
     state.conteggi = messaggio.conteggi;
     state.partecipanti = messaggio.partecipanti;
     state.people = messaggio.partecipanti.length;
@@ -1226,11 +1223,11 @@ function renderMatches() {
 }
 
 function updateStats() {
-  const daVotare = new Set(pendenti());
-  $("#stat-remaining").textContent = String(daVotare.size);
+  const rimasti = pendenti().length;
+  $("#stat-remaining").textContent = String(rimasti);
   const annullabile = sala.collegata && !spareggioAperto() && sala.ultimo !== null && !sala.ultimo.match;
   $pulsante("#btn-rewind").disabled = !annullabile;
-  const finito = daVotare.size === 0;
+  const finito = rimasti === 0;
   $pulsante("#btn-rent").disabled = $pulsante("#btn-pass").disabled = $pulsante("#btn-veto").disabled = finito || !sala.collegata || spareggioAperto();
   if (sala.corrente && state.matches.includes(sala.corrente)) $pulsante("#btn-veto").disabled = true; // ha già vinto
 }
