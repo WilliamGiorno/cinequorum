@@ -403,9 +403,9 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Solo a chi è entrato in sala: una connessione che non ha fatto `join` non riceve niente. */
-  private inviaATutti(messaggio: MessaggioServer, escludi?: WebSocket): void {
+  private inviaATutti(messaggio: MessaggioServer): void {
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket !== escludi && socket.deserializeAttachment()) invia(socket, messaggio);
+      if (socket.deserializeAttachment()) invia(socket, messaggio);
     }
   }
 }
