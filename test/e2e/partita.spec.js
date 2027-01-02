@@ -491,10 +491,22 @@ test("gli anni sono facoltativi e «da» non supera «a»", async ({ page }) => 
   await expect(page.locator("#year-from").locator('option[value="2015"]')).toBeDisabled();
 });
 
-test("filtri troppo stretti: un messaggio chiaro e si può riprovare", async ({ page }) => {
+test("con tutti e cinque i generi si apre la stanza con sei film", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Apri una stanza" }).click();
   for (const genere of ["Azione", "Commedia", "Fantascienza", "Drammatico", "Animazione"]) await page.getByLabel(genere, { exact: true }).check();
+  await nome(page).fill("Marco");
+  await page.getByRole("button", { name: "Apri la stanza" }).click();
+  await page.getByRole("button", { name: "Inizia a votare" }).click();
+  await expect(titolo(page, "Alien")).toBeVisible();
+  await expect(page.locator("#stat-remaining")).toHaveText("6");
+});
+
+test("filtri troppo stretti: un messaggio chiaro e si può riprovare", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Apri una stanza" }).click();
+  await page.getByText("Cambia").click();
+  await page.locator("#year-from").selectOption("2010");
   await nome(page).fill("Marco");
   const apri = page.getByRole("button", { name: "Apri la stanza" });
   await apri.click();
