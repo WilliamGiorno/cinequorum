@@ -289,4 +289,156 @@ describe("percorsi sconosciuti", () => {
     );
     expect(risposta.status).toBe(404);
   });
+
+  describe("cercaMazzo", () => {
+    it("deduplicaUnFilmDuplicatoDaPaginaSuccessiva", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+        const urlIta = new URL(String(url));
+        if (urlIta.pathname.endsWith("/watch/providers")) {
+          return new Response(JSON.stringify({ results: { IT: {} } }), { status: 200 });
+        }
+        const pagina = Number(urlIta.searchParams.get("page"));
+        if (pagina === 1) {
+          return new Response(
+            JSON.stringify({
+              results: [
+                {
+                  id: 201,
+                  title: "A",
+                  overview: "Una prima pagina.",
+                  poster_path: null,
+                  release_date: "1979-05-25",
+                  genre_ids: [878],
+                  vote_average: 8.1,
+                  vote_count: 900,
+                },
+              ],
+              total_pages: 2,
+            }),
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 201,
+                title: "A",
+                overview: "Una prima pagina.",
+                poster_path: null,
+                release_date: "1979-05-25",
+                genre_ids: [878],
+                vote_average: 8.1,
+                vote_count: 900,
+              },
+              {
+                id: 202,
+                title: "B",
+                overview: "Una prima pagina.",
+                poster_path: null,
+                genre_ids: [12],
+                vote_average: 7.3,
+                vote_count: 900,
+              },
+            ],
+            total_pages: 2,
+          }),
+        );
+      });
+      const deck =await cercaMazzo(
+        { ...FILTRI_VALIDI, yearFrom: 1970, yearTo: 2025 },
+        [],
+        TOKEN_TMDB,
+        "https://tmdb.test",
+      );
+      expect(ricerche(fetchSpy)).toHaveLength(2);
+      expect(deck).toHaveLength(2);
+      expect(deck.map((film) => film.id)).toEqual([201, 202]);
+      expect(deck.find((film) => film.id === 201).releaseYear).toBe("1979");
+    });
+
+    it("senzaReleaseDateHaReleaseYearVuoto", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+        const urlIta = new URL(String(url));
+        if (urlIta.pathname.endsWith("/watch/providers")) {
+          return new Response(JSON.stringify({ results: { IT: {} } }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          results: [
+            {
+              id: 203,
+              title: "A",
+              overview: "Una prima pagina.",
+              poster_path: null,
+              genre_ids: [878],
+              vote_average: 8.1,
+              vote_count: 900,
+            },
+            {
+              id: 204,
+              title: "B",
+              overview: "Una prima pagina.",
+              poster_path: null,
+              release_date: "1979-05-25",
+              genre_ids: [12],
+              vote_average: 7.3,
+              vote_count: 900,
+            },
+          ],
+          total_pages: 1,
+        }));
+      });
+      const deck =await cercaMazzo(
+        { ...FILTRI_VALIDI, yearFrom: 1970, yearTo: 2025 },
+        [],
+        TOKEN_TMDB,
+        "https://tmdb.test",
+      );
+      expect(deck.map((film) => film.id)).toEqual([203, 204]);
+      expect(deck.find((film) => film.id === 203).releaseYear).toBe("");
+      expect(deck.find((film) => film.id === 204).releaseYear).toBe("1979");
+    });
+
+    it("generaIlTagDalIdGenere", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+        const urlIta = new URL(String(url));
+        if (urlIta.pathname.endsWith("/watch/providers")) {
+          return new Response(JSON.stringify({ results: { IT: {} } }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          results: [
+            {
+              id: 205,
+              title: "A",
+              overview: "Una prima pagina.",
+              poster_path: null,
+              release_date: "1979-05-25",
+              genre_ids: [878],
+              vote_average: 8.1,
+              vote_count: 900,
+            },
+            {
+              id: 206,
+              title: "B",
+              overview: "Una prima pagina.",
+              poster_path: null,
+              release_date: "1998-03-06",
+              genre_ids: [12],
+              vote_average: 7.3,
+              vote_count: 900,
+            },
+          ],
+          total_pages: 1,
+        }));
+      });
+      const deck =await cercaMazzo(
+        { ...FILTRI_VALIDI, yearFrom: 1970, yearTo: 2025 },
+        [],
+        TOKEN_TMDB,
+        "https://tmdb.test",
+      );
+      expect(deck.map((film) => film.id)).toEqual([205, 206]);
+      expect(deck.find((film) => film.id === 205).tag).toBe("scifi");
+      expect(deck.find((film) => film.id === 206).tag).toBe("");
+    });
+  });
 });
