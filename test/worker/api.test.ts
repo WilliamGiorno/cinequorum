@@ -353,7 +353,7 @@ describe("percorsi sconosciuti", () => {
       expect(ricerche(fetchSpy)).toHaveLength(2);
       expect(deck).toHaveLength(2);
       expect(deck.map((film) => film.id)).toEqual([201, 202]);
-      expect(deck.find((film) => film.id === 201).releaseYear).toBe("1979");
+      expect(deck.find((film) => film.id === 201)?.releaseYear).toBe("1979");
     });
 
     it("senzaReleaseDateHaReleaseYearVuoto", async () => {
@@ -394,8 +394,8 @@ describe("percorsi sconosciuti", () => {
         "https://tmdb.test",
       );
       expect(deck.map((film) => film.id)).toEqual([203, 204]);
-      expect(deck.find((film) => film.id === 203).releaseYear).toBe("");
-      expect(deck.find((film) => film.id === 204).releaseYear).toBe("1979");
+      expect(deck.find((film) => film.id === 203)?.releaseYear).toBe("");
+      expect(deck.find((film) => film.id === 204)?.releaseYear).toBe("1979");
     });
 
     it("generaIlTagDalIdGenere", async () => {
@@ -437,8 +437,8 @@ describe("percorsi sconosciuti", () => {
         "https://tmdb.test",
       );
       expect(deck.map((film) => film.id)).toEqual([205, 206]);
-      expect(deck.find((film) => film.id === 205).tag).toBe("scifi");
-      expect(deck.find((film) => film.id === 206).tag).toBe("");
+      expect(deck.find((film) => film.id === 205)?.tag).toBe("scifi");
+      expect(deck.find((film) => film.id === 206)?.tag).toBe("");
     });
   });
 });
