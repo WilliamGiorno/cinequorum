@@ -737,3 +737,58 @@ describe("la serata si chiude per tutti", () => {
     await attendiSerata(anna, { movieId: 201, da: "Membro 1" });
   });
 });
+
+describe("regole sui runoff e sui voti dopo il match", () => {
+  type Spareggio = { fase: string; mancano?: number; procedibile?: boolean; film?: number[]; tua?: number | null; vincitore?: number; sorteggio?: boolean };
+  const spareggio = (client: Client) =>
+    client.messaggi.filter((m) => "spareggio" in m).at(-1)?.spareggio as Spareggio | null;
+  const attendiFase = (client: Client, fase: string) =>
+    vi.waitFor(() => expect(spareggio(client)?.fase).toBe(fase));
+
+  it("unaSceltaNonFinalistaInSpareggioRiceveErrore", async () => {
+    const [anna, bruno] = await faiEntrare(await creaStanza(), 2);
+    await vota(anna, "rented", 1);
+    await vota(anna, "passed", 1, 202);
+    await vota(bruno, "passed", 2, 201);
+    await vota(bruno, "rented", 2, 202);
+    anna.invia({ tipo: "procedi" });
+    await vi.waitFor(() => expect(spareggio(anna)).toEqual({ fase: "scelta", mancano: 2, procedibile: false, film: [201, 202], tua: null }));
+    anna.invia({ tipo: "scelta", movieId: 999 });
+    expect((await anna.attendiTipo("errore"))).toEqual({ tipo: "errore", motivo: "Questa scelta non vale per lo spareggio." });
+    await vi.waitFor(() => expect(spareggio(anna)).toMatchObject({ mancano: 2, tua: null }));
+    anna.chiudi();
+    bruno.chiudi();
+  });
+
+  it("unSiCambiatoInNoDopoIlMatchNonBassaIlMatch", async () => {
+    const roomId = await creaStanza();
+    const membri = await faiEntrare(roomId, 3);
+    await vota(membri[0], "rented", 1);
+    await vota(membri[1], "rented", 2);
+    const da = membri[0].messaggi.length;
+    await vota(membri[2], "rented", 3);
+    expect(await membri[0].attendiTipo("match", da)).toEqual({ tipo: "match", movieId: 201, si: 3, membri: 3 });
+    const daSwipe = membri[0].messaggi.length;
+    membri[0].invia({ tipo: "swipe", movieId: 201, decisione: "passed" });
+    await membri[0].attendiTipo("aggiornamento", daSwipe);
+    const [tardi] = await faiEntrare(roomId, 1, 3);
+    expect((await tardi.attendiTipo("stanza")).match).toContainEqual({ movieId: 201, si: 3, membri: 3 });
+    membri.forEach((m) => m.chiudi());
+    tardi.chiudi();
+  });
+
+  it("unRimescolaNonCancellaIvotiCheGiàMatch", async () => {
+    const roomId = await creaStanza("maggioranza");
+    const membri = await faiEntrare(roomId, 2);
+    await vota(membri[0], "rented", 1);
+    await vota(membri[1], "rented", 2);
+    const da = membri[0].messaggi.length;
+    membri[0].invia({ tipo: "rimescola" });
+    await membri[0].attendiTipo("aggiornamento", da);
+    membri[0].chiudi();
+    const [ricaricato] = await faiEntrare(roomId, 1, 0);
+    expect((await ricaricato.attendiTipo("stanza")).tuoi).toEqual({ "201": "rented" });
+    membri[1].chiudi();
+    ricaricato.chiudi();
+  });
+});
