@@ -39,7 +39,7 @@ export async function cercaMazzo(
   token: string,
   baseUrl: string,
 ): Promise<FilmTmdb[]> {
-  const idGeneri = filtri.genres.map((tag) => GENERI_TMDB[tag]).filter(Boolean);
+  const idGeneri = filtri.genres.filter((tag) => Object.hasOwn(GENERI_TMDB, tag)).map((tag) => GENERI_TMDB[tag]);
   const oggi = new Date().toISOString().slice(0, 10);
   const finoA = `${filtri.yearTo}-12-31`;
   const parametri = new URLSearchParams({
@@ -49,7 +49,8 @@ export async function cercaMazzo(
     "primary_release_date.lte": finoA < oggi ? finoA : oggi, // niente film non ancora usciti
     include_adult: "false",
   });
-  if (idGeneri.length > 0) parametri.set("with_genres", idGeneri.join(","));
+  // "|" vuol dire OR: basta uno dei generi scelti, anche per i mood.
+  if (idGeneri.length > 0) parametri.set("with_genres", idGeneri.join("|"));
   parametri.set("watch_region", "IT");
   // "|" vuol dire OR: basta che il film sia su una delle piattaforme scelte o, senza scelta, che si possa vedere a casa
   if (filtri.providers.length > 0) parametri.set("with_watch_providers", filtri.providers.map((nome) => PROVIDER_TMDB[nome]).join("|"));

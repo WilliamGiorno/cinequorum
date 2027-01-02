@@ -35,6 +35,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("generi di cercaMazzo", () => {
+  it.each([
+    ["due generi", ["scifi", "commedia"], "878|35"],
+    ["un genere", ["azione"], "28"],
+    ["nessun genere", [], null],
+    ["genere sconosciuto", ["azione", "horror"], "28"],
+    ["proprietà ereditata", ["constructor"], null],
+    ["tutti i generi", ["azione", "commedia", "scifi", "drammatico", "animazione"], "28|35|878|18|16"],
+    ["leggero", ["commedia", "animazione"], "35|16"],
+    ["intenso", ["azione", "scifi"], "28|878"],
+  ])("cerca qualsiasi genere scelto e riempie il mazzo (%s)", async (_caso, genres, atteso) => {
+    const fetchSpy = simulaTmdb(Array.from({ length: 20 }, (_, i) => ({ ...FILM_TMDB[0], id: i + 1 })));
+    const mazzo = await cercaMazzo({ ...FILTRI_VALIDI, genres, providers: [] }, [], TOKEN_TMDB, "https://tmdb.test/3");
+    const { searchParams } = ricerche(fetchSpy)[0];
+    if (atteso === null) expect(searchParams.has("with_genres")).toBe(false);
+    else expect(searchParams.get("with_genres")).toBe(atteso);
+    expect(mazzo).toHaveLength(20);
+  });
+
+  it("mantiene piattaforme, regione, anni e titoli esclusi", async () => {
+    const fetchSpy = simulaTmdb();
+    const mazzo = await cercaMazzo({ ...FILTRI_VALIDI, providers: ["Netflix", "NOW"] }, [101], TOKEN_TMDB, "https://tmdb.test/3");
+    const { searchParams } = ricerche(fetchSpy)[0];
+    expect(searchParams.get("with_watch_providers")).toBe("8|39");
+    expect(searchParams.get("watch_region")).toBe("IT");
+    expect(searchParams.get("primary_release_date.gte")).toBe("1970-01-01");
+    expect(mazzo.map((film) => film.id)).toEqual([102, 103]);
+  });
+});
+
 describe("creazione stanza", () => {
   it("creaRoomConMazzoTmdbETokenSoloLatoServer", async () => {
     const fetchSpy = simulaTmdb();
@@ -48,7 +78,7 @@ describe("creazione stanza", () => {
     expect(testo).not.toContain(TOKEN_TMDB);
 
     const urlChiamato = new URL(String(fetchSpy.mock.calls[0][0]));
-    expect(urlChiamato.searchParams.get("with_genres")).toBe("878,35");
+    expect(urlChiamato.searchParams.get("with_genres")).toBe("878|35");
     expect(urlChiamato.searchParams.get("primary_release_date.gte")).toBe("1970-01-01");
   });
 
@@ -80,11 +110,12 @@ describe("creazione stanza", () => {
   });
 
   it("creaRoomAccettaTuttiGliEsclusiCheIlFrontendPuoMandare", async () => {
-    simulaTmdb();
+    const fetchSpy = simulaTmdb();
     const exclude = Array.from({ length: 400 }, (_, i) => 1_000_000 + i);
     const tutti = { genres: ["azione", "commedia", "scifi", "drammatico", "animazione"], providers: ["Netflix", "Prime Video", "Disney+", "NOW"] };
     const risposta = await exports.default.fetch(richiesta({ ...FILTRI_VALIDI, ...tutti, mood: "leggero", exclude }, "198.51.100.21"));
     expect(risposta.status).toBe(201);
+    expect(ricerche(fetchSpy)[0].searchParams.get("with_genres")).toBe("28|35|878|18|16");
   });
 
   it("creaRoomConPiattaformeFiltraPerUnaQualsiasiInItalia", async () => {
