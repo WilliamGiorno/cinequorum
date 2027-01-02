@@ -1,5 +1,4 @@
 // Un TMDB finto per i test nel browser: `discover/movie` con sei film sempre uguali.
-// Con tutti e cinque i generi insieme non trova niente, come succede con filtri troppo stretti.
 const http = require("node:http");
 
 const TITOLI = ["Alien", "Il Grande Lebowski", "Whiplash", "Coco", "Kill Bill", "Harry Potter e i doni della morte - Parte 1"];
@@ -33,8 +32,10 @@ http
       risposta.statusCode = id in DOVE ? 200 : 500; // di un film TMDB non sa rispondere: la stanza nasce lo stesso
       return risposta.end(JSON.stringify({ results: { IT: DOVE[id] } }));
     }
-    const nessuno = searchParams.get("with_genres")?.split(",").length === 5;
+    const da = searchParams.get("primary_release_date.gte");
+    const a = searchParams.get("primary_release_date.lte");
+    const results = film.filter(({ release_date }) => (!da || release_date >= da) && (!a || release_date <= a));
     risposta.setHeader("content-type", "application/json");
-    risposta.end(JSON.stringify({ results: nessuno ? [] : film }));
+    risposta.end(JSON.stringify({ results }));
   })
   .listen(Number(process.argv[2]), "127.0.0.1");
