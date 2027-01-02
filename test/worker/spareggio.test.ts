@@ -20,4 +20,9 @@ describe("spareggio", () => {
     expect(decidiVincitore(scelte, (n) => (expect(n).toBe(2), 0))).toEqual({ vincitore: 1, sorteggio: true });
     expect(decidiVincitore(scelte, () => 1)).toEqual({ vincitore: 3, sorteggio: true });
   });
+  it("aParitaSceglieChiVienePrimaNelMazzo", () => {
+    const deck = [{ id: 40 }, { id: 30 }, { id: 20 }, { id: 10 }];
+    const sched = [voti(10, 1), voti(20, 1), voti(30, 1), voti(40, 1)];
+    expect(scegliFinalisti(deck, sched)).toEqual([40, 30, 20]);
+  });
 });
